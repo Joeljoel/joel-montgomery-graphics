@@ -10,6 +10,147 @@ import * as T from './vendor/three.module.min.js';
 // onto the distant blade that replaces it, so both tiers are the same shape when they are exchanged.
 const eye={value:new T.Vector3()},actor={value:new T.Vector3()};
 const LENS=15.5,PIVOT=3,SPLIT=138,FEW=5;
+
+// Exact main-colour whole-row certificate. Known canopy hooks only:
+// GLSL transforms either the original position or convex mix(position,_far),
+// while the forest leafLight hook changes solely fragment colour.
+const forestFragmentOnly="s=>{\n    s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`\n      #if NUM_DIR_LIGHTS > 0\n        float through=max(0.,-dot(normal,directionalLights[0].direction));\n        outgoingLight+=diffuseColor.rgb*vec3(.45,.32,.085)*through*(1.-step(.5,vMapUv.x));\n      #endif\n      #include <opaque_fragment>`);\n  }";
+const baseKnown=m=>m?.onBeforeCompile===T.Material.prototype.onBeforeCompile||
+  (m?.isMeshLambertMaterial&&m.customProgramCacheKey()==='canopy-forest-406'&&
+   Function.prototype.toString.call(m.onBeforeCompile)===forestFragmentOnly);
+const mixClaims=new WeakMap(),wholeClaims=new WeakMap();
+const fullRange=g=>g.drawRange.start===0&&g.drawRange.count===Infinity;
+const positions=a=>a?.itemSize===3&&!a.normalized&&!a.isInterleavedBufferAttribute&&a.array instanceof Float32Array&&a.version===0;
+const ordinaryMaterial=m=>m&&!m.transparent&&m.opacity===1&&m.depthWrite&&m.depthTest&&m.colorWrite&&!m.alphaTest&&!m.alphaHash&&!m.alphaToCoverage&&!m.displacementMap&&!m.transmission&&!m.clippingPlanes?.length&&!m.stencilWrite&&!m.wireframe&&!m.polygonOffset&&m.depthFunc===T.LessEqualDepth&&m.onBeforeRender===T.Material.prototype.onBeforeRender;
+const validBox=b=>!b.isEmpty()&&[b.min.x,b.min.y,b.min.z,b.max.x,b.max.y,b.max.z].every(Number.isFinite);
+const cullFrustum=new T.Frustum(),cullMatrix=new T.Matrix4(),lastProjection=new T.Matrix4(),lastView=new T.Matrix4(),lastWorld=new T.Matrix4();
+let lastLens=null;
+function instanceFrustum(camera,world){
+  if(lastLens!==camera||!lastProjection.equals(camera.projectionMatrix)||!lastView.equals(camera.matrixWorldInverse)||!lastWorld.equals(world)){
+    lastLens=camera;lastProjection.copy(camera.projectionMatrix);lastView.copy(camera.matrixWorldInverse);lastWorld.copy(world);
+    cullMatrix.multiplyMatrices(lastProjection,lastView).multiply(lastWorld);
+    cullFrustum.setFromProjectionMatrix(cullMatrix);
+  }
+  return cullFrustum;
+}
+export function canopyWholeOutside(boxes,n,f){
+  if(!Number.isSafeInteger(n)||n<=0||n>boxes.length)return false;
+  for(let i=0;i<n;i++)if(!validBox(boxes[i])||f.intersectsBox(boxes[i]))return false;
+  return true;
+}
+// Preserve the exact original index/instance order. Only an offscreen
+// trailing suffix can be trimmed in the original colour draw slot.
+export function canopyVisiblePrefix(boxes,n,f){
+  if(!Number.isSafeInteger(n)||n<=0||n>boxes.length)return n;
+  for(let i=n-1;i>=0;i--)if(!validBox(boxes[i])||f.intersectsBox(boxes[i]))return i+1;
+  return 0;
+}
+// The only mutation is the draw count during the exact original colour
+// call. Any reentrant render/direct/shadow invocation gets the full count.
+// If that invocation changes the source payload, stay full and preserve
+// its new count instead of putting a stale prefix back. All method/count
+// restoration is in finally, including thrown draw and nested calls.
+function renderCanopyPrefix(R,mesh,prefix,draw,receiver,args){
+  const render=R.render,depth=R.shadowMap?.render,direct=R.renderBufferDirect;
+  if(typeof render!=='function'||typeof depth!=='function'||typeof direct!=='function')return draw.apply(receiver,args);
+  let full=mesh.count,version=mesh.instanceMatrix.version,valid=true;
+  const fullCall=(fn,ctx,a)=>{
+    const keep=mesh.count;mesh.count=full;
+    try{return fn.apply(ctx,a)}
+    finally{
+      if(mesh.count!==full||mesh.instanceMatrix.version!==version){full=mesh.count;version=mesh.instanceMatrix.version;valid=false}
+      mesh.count=valid?keep:full;
+    }
+  };
+  const nestedRender=function(){return fullCall(render,this,arguments)},
+    nestedDepth=function(){return fullCall(depth,this,arguments)},
+    nestedDirect=function(){return fullCall(direct,this,arguments)};
+  try{
+    R.render=nestedRender;R.shadowMap.render=nestedDepth;R.renderBufferDirect=nestedDirect;
+    mesh.count=prefix;
+    return draw.apply(receiver,args);
+  }finally{
+    mesh.count=full;
+    if(R.render===nestedRender)R.render=render;
+    if(R.shadowMap.render===nestedDepth)R.shadowMap.render=depth;
+    if(R.renderBufferDirect===nestedDirect)R.renderBufferDirect=direct;
+  }
+}
+function registerWholeRow(mesh){
+  if(!/^(Understory (Broad|Tier|Shade|Rest Shade)|Forest Fig)( |$)/.test(mesh.name))return;
+  const g=mesh.geometry,p=g.attributes.position,far=g.attributes._far,m=mesh.material,ix=g.index,
+    mix=mixClaims.get(m),base=mix?.base??m;
+  if(!baseKnown(base)||!ordinaryMaterial(base)||!ordinaryMaterial(m)||!mesh.isInstancedMesh||
+     !positions(p)||far&&(!positions(far)||far.count!==p.count)||mix?.slides&&!far||
+     Object.keys(g.morphAttributes).length||g.groups.length||!fullRange(g)||!ix||ix.version||
+     ix.itemSize!==1||ix.normalized||ix.isInterleavedBufferAttribute||
+     !(ix.array instanceof Uint16Array||ix.array instanceof Uint32Array)||
+     mesh.onBeforeRender!==T.Object3D.prototype.onBeforeRender||mesh.onAfterRender!==T.Object3D.prototype.onAfterRender)return;
+  const bounds=new T.Box3().setFromBufferAttribute(p);
+  if(far)bounds.union(new T.Box3().setFromBufferAttribute(far));
+  if(!validBox(bounds))return;
+  const c={g,p,far,ix,m,base,mix,pArray:p.array,farArray:far?.array,ixArray:ix.array,
+    matHook:m.onBeforeCompile,matKey:m.customProgramCacheKey,baseHook:base.onBeforeCompile,baseKey:base.customProgramCacheKey,
+    instanceMatrix:mesh.instanceMatrix,count:-1,version:-1,bounds,boxes:[],matrix:new T.Matrix4(),pending:null};
+  wholeClaims.set(mesh,c);
+  function restore(){
+    if(!c.pending)return;
+    const {R,original,one}=c.pending;c.pending=null;
+    if(R.renderBufferDirect===one)R.renderBufferDirect=original;
+  }
+  mesh.onBeforeRender=(R,scene,camera,geometry,material,group)=>{
+    restore();
+    // Warm compilation and all shadow / render-target routes are unchanged.
+    if(globalThis.__canopyWholeRowCull===false||!mesh.frustumCulled||!camera?.isPerspectiveCamera||
+       R.getRenderTarget()!==null||R.xr?.isPresenting||!scene?.isScene||scene.overrideMaterial||group||
+       geometry!==g||mesh.geometry!==g||material!==m||mesh.material!==m||!fullRange(g)||g.groups.length||
+       g.attributes.position!==p||p.array!==c.pArray||!positions(p)||g.attributes._far!==far||
+       far&&(far.array!==c.farArray||!positions(far))||g.index!==ix||ix.array!==c.ixArray||ix.version||
+       Object.keys(g.morphAttributes).length||!ordinaryMaterial(m)||!ordinaryMaterial(base)||
+       m.onBeforeCompile!==c.matHook||m.customProgramCacheKey!==c.matKey||
+       base.onBeforeCompile!==c.baseHook||base.customProgramCacheKey!==c.baseKey||
+       mix&&(mix.hook!==c.matHook||mix.key!==c.matKey||mix.baseHook!==c.baseHook||mix.baseKey!==c.baseKey)||
+       mesh.instanceMatrix!==c.instanceMatrix||mesh.instanceMatrix.version!==c.version||mesh.count!==c.count||
+       mesh.morphTexture||mesh.customDepthMaterial||mesh.customDistanceMaterial||!Number.isSafeInteger(mesh.count)||mesh.count<=0)return;
+    // The canopy rows use pure translated park-local world space. Refuse
+    // other transforms rather than weaken the fixed .08 m outward margin.
+    const a=mesh.matrixWorld.elements;
+    for(let i=0;i<16;i++)if(i!==12&&i!==13&&i!==14&&a[i]!==Number(i%5===0))return;
+    if(!a.every(Number.isFinite)||!camera.projectionMatrix.elements.every(Number.isFinite)||!camera.matrixWorldInverse.elements.every(Number.isFinite))return;
+    const f=instanceFrustum(camera,mesh.matrixWorld);
+    const prefix=canopyVisiblePrefix(c.boxes,c.count,f);if(prefix===c.count)return;
+    // r160 calls onBeforeRender, then exactly one renderBufferDirect for
+    // opaque material, then onAfterRender. Restore *before* either forwarding
+    // or declining just this exact draw; leave no altered buffers or count.
+    const original=R.renderBufferDirect;
+    if(typeof original!=='function')return;
+    const one=function(cam,world,geo,mat,o,part){
+      restore();
+      if(cam===camera&&world===scene&&geo===g&&mat===m&&o===mesh&&!part&&mesh.count===c.count&&mesh.instanceMatrix.version===c.version){
+        if(!prefix)return;
+        // r160 renderInstances reads only this count, using the exact
+        // active source prefix already uploaded during projectObject.
+        return renderCanopyPrefix(R,mesh,prefix,original,this,arguments);
+      }
+      return original.apply(this,arguments);
+    };
+    c.pending={R,original,one};R.renderBufferDirect=one;
+  };
+  mesh.onAfterRender=restore;
+}
+function beginWholeRow(mesh){
+  const c=wholeClaims.get(mesh);if(c){c.count=-1;c.version=-1}return c;
+}
+function wholeInstance(c,mesh,n){
+  if(!c)return;
+  // Read the actual Float32 instance payload, not its pre-upload double.
+  mesh.getMatrixAt(n,c.matrix);
+  (c.boxes[n]??=new T.Box3()).copy(c.bounds).applyMatrix4(c.matrix).expandByScalar(.08);
+}
+function finishWholeRow(c,mesh){
+  if(!c)return;c.count=mesh.count;c.version=mesh.instanceMatrix.version;
+}
+
 // Only classify the existing thresholds. Away from their boundaries the
 // squared distance is equivalent; use the original hypot near every
 // boundary and for unexpected/non-finite bands or coordinates.
@@ -104,6 +245,7 @@ function mixed(base,band,tier,slides=false){
         if(canopyGrain>=smoothstep(.95,2.1,distance(vLens,vActor*reach)+2.1*smoothstep(.84,1.,reach)))discard;`}`);
     if(tier==='near')playerWindow(s);
   };
+  if(baseKnown(base))mixClaims.set(m,{base,baseHook:before,baseKey:base.customProgramCacheKey,slides,hook:m.onBeforeCompile,key:m.customProgramCacheKey});
   return m;
 }
 // Shared per material, so every species uses the same two extra programs.
@@ -111,21 +253,21 @@ export function blendPair(base,band){return {near:mixed(base,band,'near'),far:mi
 // Sliding trees: the close mesh carries the whole band alone, so there is no far blend and no double draw.
 export function slidingTree(base,band){return {near:mixed(base,band,'near',true)}}
 
-// rows: {name, near, far (geometries), material, blend, items:[{matrix,color?}], casts}
+// rows: {name, near, far (geometries), material, blend, items:[{matrix,color?}], casts, closeDetail?}
 export function canopyTiers(parent,band){
   const rows=[],last=new T.Vector3(Infinity,0,0);
   let warm=3;
   const limits=canopyTierThresholds(band[0],band[1]);
   return {
     rows,
-    add({name,near,far,material,blend,items,casts}){
-      const make=(geometry,mat,tier,cast)=>{
-        const m=new T.InstancedMesh(geometry,mat,items.length);
+    add({name,near,far,material,blend,items,casts,closeDetail}){
+      const make=(geometry,mat,tier,cast,capacity=items.length)=>{
+        const m=new T.InstancedMesh(geometry,mat,capacity);
         m.name=name+' '+tier;m.castShadow=cast;m.receiveShadow=true;
         if(items[0]?.color)m.setColorAt(0,items[0].color);
         m.count=0;
         // Compile every program behind the first frames, not at the first crossing.
-        m.frustumCulled=false;parent.add(m);
+        m.frustumCulled=false;parent.add(m);registerWholeRow(m);
         return m;
       };
       const list=items.map(({matrix,color})=>{
@@ -135,9 +277,20 @@ export function canopyTiers(parent,band){
       // Only the far batch spans the court, so split it for culling.
       const split=list.some(t=>t.x<SPLIT)&&list.some(t=>t.x>=SPLIT);
       // A handful of plain close trees is cheaper in the blend batch, where they draw identically.
+      // A unique close geometry can share the row's selection, fade and
+      // permanent far caster. Both near materials still use their original rules.
+      const close=(mat,tier,wants)=>{
+        const shared=make(near,mat,tier,casts);
+        if(!closeDetail)return [[shared,wants]];
+        const {item,geometry}=closeDetail;
+        return [
+          [shared,(t,few)=>t.matrix!==item.matrix&&wants(t,few)],
+          [make(geometry,mat,'boardwalk '+tier,casts,1),(t,few)=>t.matrix===item.matrix&&wants(t,few)]
+        ];
+      };
       const meshes=[
-        [make(near,material,'close',casts),(t,few)=>!t.state&&!few],
-        [make(near,blend.near,'close blend',casts),(t,few)=>t.state===1||t.state===2||!t.state&&few],
+        ...close(material,'close',(t,few)=>!t.state&&!few),
+        ...close(blend.near,'close blend',(t,few)=>t.state===1||t.state===2||!t.state&&few),
         // The near blend keeps the full shadow. Its far twin would only repeat it.
         blend.far&&[make(far,blend.far,'far blend',false),t=>t.state===2],
         [make(far,material,'far',casts),t=>t.state===3&&!(split&&t.x>=SPLIT)],
@@ -173,15 +326,17 @@ export function canopyTiers(parent,band){
         if(!changed)continue;
         const few=plain<=FEW;
         for(const [m,wants] of meshes){
-          let n=0;
+          let n=0;const whole=beginWholeRow(m);
           for(const it of items){
             if(!wants(it,few))continue;
-            m.setMatrixAt(n,it.matrix);if(it.color)m.setColorAt(n,it.color);n++;
+            m.setMatrixAt(n,it.matrix);if(it.color)m.setColorAt(n,it.color);wholeInstance(whole,m,n);n++;
           }
           m.count=n;m.visible=n>0||warm>0;
-          if(!n)continue;
-          uploadPackedPrefix(m.instanceMatrix,n);if(m.instanceColor)uploadPackedPrefix(m.instanceColor,n);
-          m.computeBoundingSphere();
+          if(n){
+            uploadPackedPrefix(m.instanceMatrix,n);if(m.instanceColor)uploadPackedPrefix(m.instanceColor,n);
+            m.computeBoundingSphere();
+          }
+          finishWholeRow(whole,m);
         }
       }
     }

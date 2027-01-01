@@ -1,4 +1,4 @@
-import {bladeUV,clayUV,glazeUV,soilUV} from './planter-finish.js?v=0.1630.0-dev';
+import {bladeUV,clayUV,glazeUV,soilUV} from './planter-finish.js?v=0.1731.0-dev';
 import * as T from './vendor/three.module.min.js';
 
 // Front of the stalls is +Z. Cut the whole picture into a single surface

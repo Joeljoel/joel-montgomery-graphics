@@ -114,3 +114,78 @@ export function shadeCrown(source){
   else g.computeBoundingSphere();
   return g;
 }
+
+// Keep the lower trunk and bough joints. Replace the five zero-width fins
+// with bark-covered buttresses that start inside the trunk and end at the
+// kit toes. The closed profile stays within the old root spread.
+export function shadeRoots(source){
+  const {position,normal,color}=source.attributes,index=source.index;
+  const first=42,end=57,firstIndex=225,endIndex=240;
+  if(position.count!==3767||index?.count!==12225||Object.keys(source.attributes).length!==3||
+     normal?.itemSize!==3||color?.itemSize!==3||source.groups.length)return source;
+  for(let i=firstIndex;i<endIndex;i++){
+    const v=index.getX(i),base=first+3*Math.floor((i-firstIndex)/3);
+    if(v<base||v>=base+3)return source;
+  }
+
+  const points=[],pigment=[],faces=[];
+  // Along-root fraction, crest height and half-width at each cross-section.
+  const profile=[[.18,1.9,.09],[.36,1.04,.16],[.57,.48,.155],[.81,.12,.10]];
+  const sides=[-1,-.55,0,.55,1],foot=-.28;
+  for(let i=first;i<end;i+=3){
+    const x=position.getX(i+1),z=position.getZ(i+1),reach=Math.hypot(x,z);
+    const toe=position.getY(i+1),top=position.getY(i);
+    if(Math.abs(reach-1.3)>.001||Math.abs(toe+.12)>.001||Math.abs(top-1.9)>.001)return source;
+    const dx=x/reach,dz=z/reach,base=points.length/3,root=(i-first)/3;
+    for(const [run,height,width] of profile){
+      for(const side of sides){
+        const across=width*(1+.12*Math.cos(root*2.4))*side+.024*Math.sin(root*2.3)*Math.sin(Math.PI*run);
+        const arch=Math.sqrt(1-side*side);
+        const y=foot+(height-foot)*(1+.1*Math.sin(root*2.4))*arch;
+        points.push(x*run-dz*across,y,z*run+dx*across);
+        const grain=Math.cos(root*2.2+side*9.5+.8*run);
+        const tone=(.60+.45*arch+.095*grain)*(1-.22*run);
+        pigment.push(.155*tone,.086*tone,.044*tone);
+      }
+    }
+    points.push(x,toe,z);
+    pigment.push(.096,.051,.026);
+    for(let j=0;j<3;j++){
+      const row=base+j*5;
+      for(let k=0;k<4;k++){
+        const a=row+k;
+        faces.push(a,a+1,a+5,a+1,a+6,a+5);
+      }
+      faces.push(row,row+5,row+4,row+4,row+5,row+9);
+    }
+    const last=base+15,tip=last+5;
+    for(let k=0;k<4;k++)faces.push(last+k,last+k+1,tip);
+    // Close the toe and the buried end of the buttress.
+    faces.push(last,tip,last+4);
+    for(let k=1;k<4;k++)faces.push(base,base+k+1,base+k);
+  }
+  const roots=new T.BufferGeometry();
+  roots.setAttribute('position',new T.Float32BufferAttribute(points,3));
+  roots.setIndex(faces);roots.computeVertexNormals();
+
+  const result=new T.BufferGeometry(),retained=position.count-(end-first);
+  for(const [name,extra] of [['position',points],['normal',roots.attributes.normal.array],['color',pigment]]){
+    const a=source.attributes[name].array,combined=new Float32Array(retained*3+extra.length);
+    combined.set(a.subarray(0,first*3));
+    combined.set(a.subarray(end*3),first*3);
+    combined.set(extra,retained*3);
+    result.setAttribute(name,new T.BufferAttribute(combined,3));
+  }
+  const indices=[];
+  for(let i=0;i<index.count;i++){
+    if(i>=firstIndex&&i<endIndex)continue;
+    const v=index.getX(i);
+    if(v>=first&&v<end)return source;
+    indices.push(v<first?v:v-(end-first));
+  }
+  for(const i of faces)indices.push(retained+i);
+  result.setIndex(indices);
+  result.boundingBox=source.boundingBox.clone();
+  result.boundingSphere=source.boundingSphere.clone();
+  return result;
+}

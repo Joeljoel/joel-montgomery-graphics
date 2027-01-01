@@ -1,7 +1,46 @@
 import * as T from './vendor/three.module.min.js';
-import {intercept,block,compose,orbit} from './canyon-crash-direction.js?v=terminal3';
-import {direct,positionActor,opponent} from './canyon-crash-pose.js?v=terminal3';
-import {brake,build} from './canyon-crash-set.js?v=terminal2';
+import {intercept,block,compose,orbit} from './canyon-crash-direction.js?v=terminal8';
+import {direct,positionActor,opponent} from './canyon-crash-pose.js?v=terminal8';
+import {brake,build} from './canyon-crash-set.js?v=terminal8';
+
+// The tub is a baked mesh. Make a private index for the one lens
+// outside the front boards. Keep the floor, sidewalls and both rails.
+function openFront(source){
+  const geo=source.clone(),p=geo.attributes.position,idx=geo.index.array,keep=[];
+  const ends=new Set(),front=[];
+  for(let i=0;i<idx.length;i+=3){
+    const tri=[idx[i],idx[i+1],idx[i+2]];
+    if(!tri.every(j=>p.getZ(j)<-.78&&p.getY(j)>.43)){
+      keep.push(...tri);
+      continue;
+    }
+    const x=tri.map(j=>p.getX(j)),lo=Math.min(...x),hi=Math.max(...x);
+    // Identify the transverse boards and rim by their full width.
+    if(hi-lo>.9){ends.add(lo);ends.add(hi)}
+    else front.push({tri,lo,hi});
+  }
+  for(const {tri,lo,hi} of front){
+    if(lo===hi&&ends.has(lo))continue;
+    if(lo>-.6&&hi<.6)continue; // faceplate, studs and upright straps
+    keep.push(...tri);
+  }
+  // Continue the inner faces past the lens, including their top lip.
+  // The running gear stays at its real wheelbase.
+  for(let j=0;j<p.count;j++){
+    const y=p.getY(j),z=p.getZ(j),x=Math.abs(p.getX(j));
+    // Overlap the courses like siding. A grazing ray can otherwise
+    // see daylight in the 10 mm seams as the body rolls.
+    const course=Math.round((y-.605)/.18);
+    if(x>.54&&course>=0&&course<=2&&Math.abs(y-.605-course*.18)<1e-5)p.setY(j,y+.012);
+    const plank=Math.round((-z-.85)/.0325);
+    if((plank>=0&&plank<=3&&Math.abs(z+.85+.0325*plank)<1e-5&&y>.43&&x>.54)||
+       (Math.abs(z+1.03)<1e-5&&y>1.12)||(Math.abs(z+.975)<1e-5&&y<.43))
+      p.setZ(j,z-.73);
+  }
+  geo.setIndex(keep);
+  geo.computeBoundingBox();geo.computeBoundingSphere();
+  return geo;
+}
 
 // Scope the cut to one render. Keep the chase camera and its crop intact.
 // Only the playable room uses the shared camera for screenPoint / Use.
@@ -9,7 +48,7 @@ export function endingView(m,wagon,scene){
   const handle=brake(wagon),lens=new T.PerspectiveCamera();
   const fog=new T.Fog(0x151527,8,24),longFog=new T.Fog(0x24374e,69,139);
   const chase=new T.PerspectiveCamera(),target=new T.Vector3();
-  let set,owner,anchor,first,poseStart,lastS;
+  let cutaway,set,owner,anchor,first,poseStart,lastS;
   const joints=r=>[r.pivot,r.body,r.head,...r.eyes,...r.limbs.flatMap(l=>[l.arm,l.elbow,l.leg,l.knee,l.ankle])];
   function approach(c,camera,aim,r){
     const t=globalThis.CanyonCrash.approach(c.R,r.s);
@@ -58,6 +97,7 @@ export function endingView(m,wagon,scene){
     handle(null);
   }
   function dispose(){
+    handle.dispose();cutaway?.dispose();
     set?.dispose();
     const release=o=>{
       if(o.isInstancedMesh)o.dispose();
@@ -69,21 +109,24 @@ export function endingView(m,wagon,scene){
   function draw(c,renderer,camera,model,pose,smooth,player,s,fov){
     const {R,train,disc,rim,sky,light,sweep,enemy}=c,q=m.run?.crash;
     const b=q?block(R,m,q,q.t):null,room=!b||b.after;
-    if(!room)c.stream(Math.min(R.end,b.motion.s));
+    const pov=b?.shot.name==='barrier';
+    // Bias the existing eight-sector window forward during the long
+    // sightline. Still retain the sector under the wheels and one behind.
+    if(!room)c.stream(Math.min(R.end,b.motion.s+(pov?96:0)));
     c.place(scene);
     set??=build(scene,m);set.root.visible=true;
     const cam=b?lens:camera;
     const plan=b?compose(m,b,s.cameraDistance,fov):orbit(m,s,fov);
     // Preserve horizontal room for the recoil and pass on narrow displays.
-    const width=b?({platform:1.2,intercept:.92,tussle:1.42,throw:1.5,
-      brake:1.26,retry:1.25,strain:1.3,reaction:1.25,escape:1.2,closing:1,barrier:1}[b.shot.name]||0):0;
+    const width=b?({platform:1.2,intercept:.92,tussle:1.42,throw:1.5,alarm:1.15,
+      brake:1.26,retry:1.74,strain:1.48,reaction:1.25,escape:1.2,closing:1,barrier:1}[b.shot.name]||0):0;
     if(camera.aspect<width){
       const half=Math.tan(plan.fov*Math.PI/360);
       plan.fov=Math.atan(half*width/camera.aspect)*360/Math.PI;
     }
     cam.aspect=camera.aspect;cam.position.copy(plan.eye);cam.lookAt(plan.aim);
     if(b)cam.zoom=1;
-    cam.fov=plan.fov;cam.far=150;cam.near=camera.near;
+    cam.fov=plan.fov;cam.far=pov?330:150;cam.near=b&&(b.shot.name==='strain'||b.shot.name==='retry')?.021:camera.near;
     if(cam.view?.enabled)cam.clearViewOffset();
     cam.updateProjectionMatrix();
     const blend=b?push(cam,plan,b,q):1;
@@ -102,7 +145,7 @@ export function endingView(m,wagon,scene){
         longFog.color.setHex(0x24374e);
         longFog.near=69;longFog.far=139;
         // The sightline to the wall opens well before the first pull.
-        if(b.shot.name==='barrier'){longFog.near=112;longFog.far=182}
+        if(pov){longFog.near=130;longFog.far=580}
         if(blend<1){
           longFog.color.copy(old.fog.color);
           longFog.near=old.fog.near+30*blend;longFog.far=old.fog.far+13*blend;
@@ -112,6 +155,12 @@ export function endingView(m,wagon,scene){
       sky.intensity=room?.69:blend<1?old.sky:1.66;light.intensity=room?.89:blend<1?old.light:2.1;
       rim.intensity=room?11:24-2*blend;
       rim.position.copy(room?b?.actor.feet??player:b.body).add(new T.Vector3(1.32-.06*blend,2.65+.18*blend,0));
+      if(pov){
+        // Borrow the hidden rider's warm key for the pool beneath
+        // the terminal lamps. The next cut resets both values above.
+        rim.position.copy(m.room.at(-.7,3.52,3.05));
+        rim.intensity=42;
+      }
       disc.visible=room;
       const feet=b?.actor.feet??player;
       disc.position.set(feet.x,m.spawn.y+.019,feet.z);
@@ -131,15 +180,12 @@ export function endingView(m,wagon,scene){
           rig=r;
           const nodes=joints(r);
           for(const o of nodes)remember(o);
-          // The fallback bakes the elbow and hand as a single rigid shell.
-          if(r.pivot.visible)for(const {arm} of r.limbs)
-            for(const part of arm.children)if(part.isMesh)remember(part);
           direct(r,b);
           if(blend<1&&poseStart&&b.t<.24){
             const weight=1-globalThis.CanyonCrash.ease(first.time,.24,b.t);
             nodes.forEach((o,i)=>{
               const a=poseStart[i];
-              o.position.lerp(a.position,weight);o.scale.lerp(a.scale,weight);
+              o.position.lerp(a.position,weight);if(!/Arm$/.test(o.name))o.scale.lerp(a.scale,weight);
               o.quaternion.slerp(a.quaternion,weight);
             });
           }
@@ -159,7 +205,20 @@ export function endingView(m,wagon,scene){
       pose(p,state,smooth);
       if(!b)remember(model);
       scene.add(model);model.visible=true;
-      if(b)positionActor(model,wagon,rig,b,enemy,blend<1?first.time:0);
+      if(b)positionActor(model,wagon,rig,b);
+      if(b?.shot.name==='strain'){
+        const shell=wagon.children[0],original=shell.geometry;
+        cutaway??=openFront(original);
+        undo.push(()=>{shell.geometry=original});
+        shell.geometry=cutaway;
+      }
+      if(pov){
+        // Only the camera sees through the cab. Continue solving the
+        // complete pose and suspension, including on the two cut frames.
+        const visible=wagon.visible;
+        undo.push(()=>{wagon.visible=visible});
+        wagon.visible=model.visible=false;
+      }
       renderer.render(scene,cam);
     }finally{
       for(const reset of undo.reverse())reset();

@@ -21,18 +21,22 @@ function spray(wall,detail,rail){
     paint.push(color.r*gain,color.g*gain,color.b*gain);
     rough.push(Math.round(255*wax));
   }
-  function leaf(root,u,h,v,arch,width,phase,tone){
+  function leaf(root,u,h,v,arch,width,phase,tone,upper=false){
     color.setHex(tone);
     const run=new T.Vector3(u,h,-v);
     const across=(wall?new T.Vector3(-h,u,0):new T.Vector3(v,0,u)).normalize();
-    const bow=wall?new T.Vector3(0,.13,-arch):new T.Vector3(0,arch,0);
+    const bow=wall?new T.Vector3(0,.13,-arch*(upper?.62:1)):new T.Vector3(0,arch,0);
     const angle=.42*sin(phase),bias=cos(phase*1.63),wax=.68+.045*bias;
     const start=rough.length,rib=detail&&(wall?h<-.45||Math.abs(u)>1.18:h>.89);
     const lanes=rib?[-1,-.105,0,.105,1]:[-1,0,1];
     vertex(root,.34,wax+.1);
     let last;
-    for(const t of detail?[.26,.56,.81]:[.34,.72]){
-      const f=4*t*(1-t),w=width*f**.79*(1+(t-.5)*(.38+.45*bias));
+    // The upper blades use the same rows, with the shoulder closer to
+    // the crevice and a longer taper into the tip.
+    for(const t of upper?[.19,.43,.72]:detail?[.26,.56,.81]:[.34,.72]){
+      const f=4*t*(1-t);
+      const profile=upper?f**1.09*(1.04-(.48+.15*bias)*t):f**.79*(1+(t-.5)*(.38+.45*bias));
+      const w=width*profile;
       const tangent=run.clone().addScaledVector(bow,4-8*t).normalize();
       const side=across.clone().applyAxisAngle(tangent,angle*(1.9*t-.42));
       const normal=side.clone().cross(tangent).normalize();
@@ -43,7 +47,8 @@ function spray(wall,detail,rail){
         const edge=Math.abs(j)===1;
         const q=p.clone().addScaledVector(side,j*w*(1+.13*bias*j))
           .addScaledVector(normal,edge?-.37*w:j?-.025*w:.021*w).addScaledVector(tangent,-.075*w*j*bias);
-        vertex(q,(.48+.68*t)*(edge?.89+.15*j:!rib?1.48:j?1.1:2.2),wax+(edge?.05:-.05));
+        const pigment=edge?.89+.15*j:j?1.1:rib?2.2:upper?1.72:1.48;
+        vertex(q,(.48+.68*t)*pigment,wax+(edge?.05:-.05));
       }
       for(let j=0;j<lanes.length-1;j++){
         if(last===undefined){idx.push(start,row+j+1,row+j);continue}
@@ -139,9 +144,9 @@ export function ledgeLeaves(sector,index,phase,rail){
       const u=(1.23+.14*w)*cos(t)+.13*k;
       const h=(long?1.48:(low?1.13:1.02)+.13*w)*sin(t)*size;
       const out=reach+.145*w+(low?.12:0);
-      plant.leaf(root,u,h,out,.29+.083*cos(r),.312+.059*w,r,tones[(low?1:2)+j%4]);
+      plant.leaf(root,u,h,out,.29+.083*cos(r),.312+.059*w,r,tones[(low?1:2)+j%4],near&&h>0);
     }
-    if(near)plant.leaf(root,.49*sin(p),.64+.15*cos(p),1.17,.22,.25,p,tones[5]);
+    if(near)plant.leaf(root,.49*sin(p),.64+.15*cos(p),1.17,.22,.25,p,tones[5],true);
   }
   return plant.finish();
 }

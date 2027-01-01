@@ -1,4 +1,5 @@
-import {prepareStoreDoors} from './store-doors.js?v=0.1630.0-dev';
+import {registry,parkAudit} from './park-sun.js?v=0.1731.0-dev';
+import {prepareStoreDoors} from './store-doors.js?v=0.1731.0-dev';
 import {copyDiagnostic} from './perf-copy.js?v=0.855.0-dev';
 // v0.426 recordable phone benchmark. Opt-in only: ?perf&bench (loaded by perf-diag.js). One Start button, a fixed
 // ~80 s route of section shortcuts, fixed-pose holds under the normal fixed-step game loop and water clock (no Photo
@@ -40,6 +41,13 @@ const galleryEarly={...sweepStops[7],fixed:galleryPose,name:'Coolant Gallery (ea
 const galleryLate={...sweepStops[7],fixed:galleryPose,name:'Coolant Gallery (after prefix)',window:12};
 const galleryOrderStops=[galleryEarly,...galleryPrefix,galleryLate];
 const galleryIdleStops=[galleryEarly,{...sweepStops[7],name:'Coolant Gallery (matched elapsed control)',fixed:galleryPose,window:39,idleHold:true},{...galleryLate,name:'Coolant Gallery (after idle)'}];
+// Bracket the unmodified representative full-park stationary route. Both
+// references perform the same real Gallery shortcut, fixed pose and warmup.
+const driftStops=[{...galleryEarly,name:'Coolant Gallery (drift reference early)',window:8,reference:'early'},
+  ...sweepStops,{...galleryEarly,name:'Coolant Gallery (drift reference late)',window:8,reference:'late'}];
+// Optional focused CPU diagnostic. Same real stationary placements; only
+// these windows get per-frame update stamps. Ordinary Duo drift unchanged.
+const cpuStops=[driftStops[0],{...sweepStops[0],window:8},{...sweepStops.find(s=>s.pool),window:8},driftStops.at(-1)];
 const pose=(x,z)=>({x,z});
 const railStops=[{id:'floats',name:'Wave Pool (rails run 1)',pool:true},{id:'floats',name:'Wave Pool (rails run 2)',pool:true},{id:'slide',name:'Palm River (rails)'},{id:'orange',name:'Summit Slide (rails)'}].map(o=>({...o,phases:['baseline']}));
 const waveStops=[{id:'floats',name:'Wave Pool optics A/B',pool:true,phases:['optics:cpu','optics:gpu','optics:cpu','optics:gpu']}];
@@ -115,10 +123,10 @@ export function installBench(perf){
   choice.value=mode;
   const needsSetup=mode=>mode==='outfit'||mode==='wavewalls'&&!waveWalls||
     pilot&&['gallerybottleneck','bottleneck'].includes(mode)||
-    ['shadows','waveshadows'].includes(mode)&&(!pilot||waveShadowTest!==(mode==='waveshadows'));
+    ['shadows','waveshadows'].includes(mode)&&(!pilot||waveShadowTest!==(mode==='waveshadows'))||['duodrift','duocpu','duoparkdetail'].includes(mode)&&pilot;
   choice.oninput=()=>{
     btn.textContent=needsSetup(choice.value)?'Set up benchmark ↻':'Run benchmark';
-    alternate.hidden=!['static','hubcombat'].includes(choice.value);
+    alternate.hidden=!['static','hubcombat','duodrift','duocpu'].includes(choice.value);
   };
   const selector=()=>{
     choice.hidden=btn.hidden=btn.disabled=false;choice.oninput();
@@ -210,15 +218,55 @@ function settlingTrace(start){
 function parkShadows(scene,R){
   const sun=scene?.children.find(o=>o.userData.parkSun||o.userData.fixedSun?.tile);
   const {parkSun:park,fixedSun:pilot}=sun?.userData??{};
-  const mode=!R.shadowMap.enabled?'off':!scene?'unknown':pilot?.active?'pilot':
+  const mode=!R.shadowMap?.enabled?'off':!scene?'unknown':pilot?.active?'pilot':
     park?.ready===0xffff?'baked':park?.ready?'partial':'regular';
   return {requested:params.get('shadows')??'regular',mode,ready:park?.ready??0,casters:park?.casters??pilot?.casters??0,
     ...(park?{reason:park.reason,passes:park.passes,calls:park.calls,triangles:park.triangles,resets:park.resets}:{})};
 }
 
+// Audit ownership before visibility filtering. Discovery alone never captures
+// geometry. Skip transform resolution in this independent, read-only scan.
+function hubInventory(scene){
+  const scan=registry(scene),required=new Set();
+  scan.discover(false);
+  for(const {mesh,root,tree} of scan.entries.values()){
+    if(!tree&&!mesh.castShadow&&!root?.spatialSource.castShadow)continue;
+    const group=mesh.parent;
+    // The authored entrance replaces a retained procedural shadow mesh.
+    if(group?.name==='Splash Heights entrance sign fallback'&&!group.visible&&
+       group.parent?.userData.entranceArtRevision&&group.parent.children.some(o=>
+         o.name==='Splash Heights entrance sign authored'&&o.visible))continue;
+    required.add(mesh);
+  }
+  return required;
+}
+
 // Only observe normal draws of this shortcut. The existing settle counts
 // towards the deadline. A timer can expire the wait, never certify a draw.
-function hubReadiness(stop,R,scene,map,limit,startup){
+function hubReadiness(stop,R,scene,map,limit,startup,route){
+  let inventory,lastFrame,texture,scans;
+  function complete(p,draw){
+    const world=scene(),state=world.children.find(o=>o.userData.parkSun)?.userData.parkSun;
+    const proof=parkAudit(state,R,world);
+    if(!proof||p.ready!==0xffff||p.reason!=='ready'||state.casters!==p.casters||
+       ![p.casters,p.passes,p.calls,p.triangles,state.scans].every(n=>Number.isSafeInteger(n)&&n>0)||
+       p.calls<p.casters||!Number.isSafeInteger(p.resets)||p.resets<0)return false;
+    p.scans=state.scans;
+    if(!Number.isSafeInteger(proof.frame)||draw&&lastFrame===proof.frame)return false;
+    lastFrame=proof.frame;
+    if(!inventory&&draw)inventory=hubInventory(world);
+    p.expected_casters=inventory?.size;
+    if(!inventory||inventory.size!==p.casters||route.atlas&&route.atlas!==proof.texture)return false;
+    if(anchor){
+      if(texture!==proof.texture||state.scans<scans)return false;
+      scans=state.scans;
+      return true;
+    }
+    if(!draw||route.inventory&&route.inventory.size!==inventory.size)return false;
+    for(const mesh of inventory)if(!proof.has(mesh)||route.inventory&&!route.inventory.has(mesh))return false;
+    texture=proof.texture;scans=state.scans;
+    return true;
+  }
   const start=now(),trace=settlingTrace(start),slow=[],quietMs=1000,minDraws=4;
   const requested=params.get('shadows')??'regular';
   const expected=requested==='baked'||requested==='pilot'?requested:
@@ -229,7 +277,7 @@ function hubReadiness(stop,R,scene,map,limit,startup){
     const a=globalThis.__assetTrace,p=globalThis.joelParkAssets;
     return {park_shadows:parkShadows(scene(),R),assets_pending:a?.pending??null,
       park_pending:p?.pending??null,done:p?.done??null,failures:a?.failures.length??null,
-      building:!!globalThis.__parkBuildGate,hidden:document.hidden,paused,map_changed:R.shadowMap!==map};
+      building:!!globalThis.__parkBuildGate,hidden:document.hidden,paused,map_changed:route.perf.renderer!==R||R.render!==route.render||R.shadowMap!==map||map.render!==route.shadow};
   };
   const initial=status();
   // A movement jump can expose these doors mid-window. Start the single
@@ -258,13 +306,16 @@ function hubReadiness(stop,R,scene,map,limit,startup){
     if(prerequisite&&!prerequisite.installed&&doors?.installed){
       prerequisite.installed=true;prerequisite.observed_ms=r1(t-start);
     }
+    if(s.map_changed)failure??={reason:'shadow renderer replaced',stop,at_ms:r1(t-start),...s};
+    if(event!==tail||s.assets_pending||s.park_pending||s.building||anchor&&s.done!==anchor.done)inventory=null;
     const ok=(!startup||doors?.installed)&&scene()&&!s.hidden&&!s.paused&&!s.building&&!s.map_changed&&s.assets_pending===0&&
       s.park_pending===0&&s.failures===0&&Number.isInteger(s.done)&&p.mode===expected&&
-      (expected!=='baked'||p.ready===0xffff&&p.reason==='ready'&&p.casters===489&&p.passes>0&&p.calls>0&&p.triangles>0)&&
+      (expected!=='baked'||complete(p,draw))&&
       (expected!=='regular'||p.reason===undefined);
     // Catch an entire install between draws even if both counters returned
     // to zero. A long suspension cannot count towards the quiet interval.
     const changed=anchor&&(event!==tail||s.done!==anchor.done||p.passes!==anchor.park_shadows.passes||
+      p.calls!==anchor.park_shadows.calls||p.triangles!==anchor.park_shadows.triangles||
       p.resets!==anchor.park_shadows.resets||p.casters!==anchor.park_shadows.casters||!measuring&&t-last>1500);
     if(!ok||changed){
       if(anchor)resets++;
@@ -274,7 +325,7 @@ function hubReadiness(stop,R,scene,map,limit,startup){
     event=tail;
     if(draw&&!measuring){
       first??=s;
-      if(ok){
+      if(ok&&(!changed||expected!=='baked')){
         if(!anchor){anchor=s;since=t}
         last=t;stable++;
       }
@@ -290,10 +341,11 @@ function hubReadiness(stop,R,scene,map,limit,startup){
       for(;;){
         const final=observe(false),elapsed=now()-start;
         const stable_ms=stable?last-since:0;
-        const reason=final.map_changed?'shadow renderer replaced':final.failures>0?'asset load failed':
-          startup&&!doors?'StoreDoors unavailable':elapsed>=limit?'readiness timeout':null;
+        const reason=failure?.reason??(final.failures>0?'asset load failed':
+          startup&&!doors?'StoreDoors unavailable':elapsed>=limit?'readiness timeout':null);
         if(reason||elapsed>=(SETTLE+GAP)*1000&&stable>=minDraws&&stable_ms>=quietMs){
-          if(reason)failure={reason,stop,at_ms:r1(elapsed),...final};
+          if(reason)failure??={reason,stop,at_ms:r1(elapsed),...final};
+          else if(inventory){route.inventory=inventory;route.atlas=texture}
           measuring=!reason;armed=now();
           if(prerequisite){
             const order=['parse-sync','fetch+decode','install'];
@@ -308,8 +360,14 @@ function hubReadiness(stop,R,scene,map,limit,startup){
         await wait(Math.min(.25,(limit-elapsed)/1000));
       }
     },
-    check(window){
-      observe(false);
+    check(window,final=false){
+      const s=observe(false);
+      if((!window||final)&&!failure&&inventory){
+        // Catch additions since the last periodic scan, outside the timed loop.
+        const current=hubInventory(scene());
+        if(current.size!==inventory.size||[...current].some(o=>!inventory.has(o)))
+          failure={reason:'caster inventory changed',stop,at_ms:r1(now()-start),...s};
+      }
       if(failure&&window){
         // Retain the rejected interval separately. Never fold it into a
         // successful comparison or retry with advanced clocks and RNG.
@@ -393,6 +451,98 @@ function colourProbe(R){
 
 // One accumulator per measured Hub window. 13 update boundaries plus
 // two pairs inside one render. Reuse draw/render clocks for both totals.
+// Reuse draw start/end, existing submit clocks and existing view stamps.
+// No world/shadow/driver wrapping; no extra clocks outside those 13 stamps.
+function duoCpuProbe(){
+  const names=['entry','ascent','camera_pose','park_start','scrub','salvage','visitors_area','gallery','park_rest','lens_player','patrol','effects','spatial','tail'];
+  const parts=[],gaps=[];let current,first,last,index,valid,submits,submitAt,submitEnd,submitTotal,previous=null,invalid=0,negative=0;
+  const q=x=>Math.round(x*1000)/1000;
+  const numbers=a=>a.every(Number.isFinite);
+  const stat=(a)=>a.length?{mean:q(a.reduce((s,x)=>s+x,0)/a.length),p95:q(pick(a,.95)),max:q(Math.max(...a))}:null;
+  return {
+    begin(t){current=[];first=last=t;index=submits=0;submitAt=submitEnd=null;submitTotal=0;valid=true},
+    stamp(i){if(!valid)return;if(i!==index++||i>=13||submits){valid=false;return}const t=now();current[i]=t-last;last=t},
+    submit(t,end){submits++;if(submits!==1||index!==13||t<last||end<t)valid=false;submitAt=t;submitEnd=end;submitTotal+=end-t},
+    end(t,end,d,acc,gap){
+      const update=d-acc.render;
+      // Interval [previous draw start, this draw start] contains previous
+      // draw/update+submit and current pre-draw simulation. Do not pair
+      // the current draw with its preceding gap or clamp signed residual.
+      if(gap>0&&previous&&numbers([gap,previous.update,previous.submit,acc.sim])){
+        const residual=gap-previous.update-previous.submit-acc.sim;
+        if(residual<0)negative++;
+        gaps.push([gap,previous.update,previous.submit,acc.sim,residual]);
+      }
+      previous={update,submit:acc.render};
+      if(!(gap>0))return; // first draw is warmup boundary, not measured interval
+      current[13]=end-last-acc.render;
+      const sum=current.reduce((a,b)=>a+b,0);
+      if(!valid||index!==13||submits!==1||submitAt<last||submitEnd>end||
+        Math.abs(submitTotal-acc.render)>1e-6||!numbers(current)||current.some(v=>v< -1e-7)||Math.abs(sum-update)>1e-6){
+        invalid++;parts.push(null);return;
+      }
+      parts.push(current.slice());
+    },
+    report(expected){
+      const complete=parts.filter(Boolean),completeCount=complete.length;
+      return {scope:'CPU wall-clock only; no GPU/present timing; update excludes renderer.render submit',expected_frames:expected,phase_frames:parts.length,complete_frames:completeCount,invalid_frames:invalid,
+        status:completeCount===expected&&expected>0&&gaps.length===expected?'complete':'partial',
+        phase_columns:names,phase_stats_ms:Object.fromEntries(names.map((k,i)=>[k,stat(complete.map(x=>x[i]))])),
+        phase_rows_ms:parts.map(x=>x?x.map(q):null),
+        interval_columns:['draw_start_gap','previous_update','previous_submit','current_sim','unaccounted_wall'],
+        interval_rows_ms:gaps.map(x=>x.map(q)),interval_frames:gaps.length,negative_unaccounted:negative,
+        interval_stats_ms:Object.fromEntries(['draw_start_gap','previous_update','previous_submit','current_sim','unaccounted_wall'].map((k,i)=>[k,stat(gaps.map(x=>x[i]))])),
+        note:'Unaccounted wall is signed elapsed draw-to-draw gap minus previous measured draw and current measured simulation. Includes scheduling, GPU/driver waits outside submit, browser and other game work not timed here; cannot identify any of those individually.'};
+    }
+  };
+}
+function duoWaveProfile(wp){
+  const frames=wp.frames||0,q=x=>Math.round(x*1000)/1000;
+  const bucket=['surface','spill','rings','fall','verts','normals'];
+  return {frames,mean_ms:frames?Object.fromEntries(bucket.map(k=>[k,q((wp[k]||0)/frames)])):null,
+    counts:{surface_updates:wp.surfaceFrames||0,cone_surface_skipped:wp.skipSurface||0,cone_fall_skipped:wp.skipFall||0,terrain_surface_skipped:wp.terrainSkipped||0,patch_vertices_total:wp.patchVertices||0},
+    patch_vertices_per_wave_frame:frames?q((wp.patchVertices||0)/frames):null,
+    note:'Existing Wave presentation counters only. Surface sub-buckets verts/normals are included in surface; spill+rings+fall are included in wave_other_ms. Zero means measured timer total zero; no inference of hidden or disabled water.'};
+}
+// Contiguous shell regions share edges. The gap before finishWave is never sampled.
+function duoParkDetailProbe(draw,clock=now){
+  const regions=['gallery_update_and_channels','park_splashdown_slide_palm','park_works_hydro',
+    'park_wave_dispatch_wakes','park_fountain_stream_service','park_river_service_tail','effects_deferred_wave_wakes'];
+  const slots=[null,0,1,2,3,4,5,null,6];
+  const samples=regions.map(()=>[]);
+  let current,previous,next,invalid,draws=0,invalidDraws=0,failed=false,failure;
+  function mark(edge){
+    if(invalid)return;
+    if(edge!==next||edge>=slots.length){invalid=true;return}
+    next++;
+    const t=clock(),slot=slots[edge];
+    if(!Number.isFinite(t)||edge!==0&&t<previous){invalid=true;return}
+    if(slot!==null)current[slot]=t-previous;
+    previous=t;
+  }
+  return {
+    draw(s){
+      if(failed)return draw(s);
+      current=[];next=0;previous=0;invalid=false;draws++;
+      try{
+        const result=draw(s,undefined,mark);
+        if(invalid)invalidDraws++;
+        else current.forEach((ms,i)=>samples[i].push(ms));
+        return result;
+      }catch(error){
+        invalidDraws++;failed=true;failure=error;throw error;
+      }
+    },
+    check(){if(failed)throw failure},
+    report(){
+      return {draws,invalid_draws:invalidDraws,regions:Object.fromEntries(regions.map((label,i)=>{
+        const values=samples[i],n=values.length;
+        return [label,{samples:n,coverage:!n?'unobserved':n===draws?'complete':'partial',
+          mean_ms:n?values.reduce((sum,ms)=>sum+ms,0)/n:null,p95_ms:n?pick(values,.95):null}];
+      }))};
+    }
+  };
+}
 function hubProbe(renderer){
   const colour=renderer?colourProbe(renderer):null;
   let camera,renderEnd;
@@ -502,14 +652,113 @@ function hubProbe(renderer){
   };
 }
 
+// BEGIN Duo drift helpers (read-only; no rendering or quality changes).
+function driftSnapshot(R,scene,cam){
+  const g=R.getContext(),v=globalThis.visualViewport,screen=globalThis.screen,a=globalThis.__assetTrace,l=globalThis.joelParkAssets;
+  const vec=o=>o?.toArray?.().map(x=>Math.round(x*100000)/100000)??null;
+  return {build:globalThis.buildVersion??(typeof buildVersion!=='undefined'?buildVersion:''),
+    display:{viewport:[innerWidth,innerHeight],dpr:devicePixelRatio,screen:screen?[screen.width,screen.height]:null,
+      orientation:screen?.orientation?.type??null,visual_viewport:v?[v.width,v.height,v.scale,v.offsetLeft,v.offsetTop].map(x=>Math.round(x*1000)/1000):null,
+      standalone:!!(navigator.standalone||globalThis.matchMedia?.('(display-mode: standalone)').matches)},
+    render:{backing:[g.drawingBufferWidth,g.drawingBufferHeight],pixel_ratio:R.getPixelRatio(),antialias:g.getContextAttributes()?.antialias??null,
+      shadow_enabled:!!R.shadowMap.enabled,shadow_type:R.shadowMap.type,shadow_auto_update:!!R.shadowMap.autoUpdate,
+      tone_mapping:R.toneMapping??null,exposure:R.toneMappingExposure??null,colour_space:R.outputColorSpace??null},
+    park_shadows:parkShadows(scene,R),player:{position:[player.x-greybox.origin,player.y,player.z],health,airborne,flight},
+    camera:{position:vec(cam?.position),quaternion:vec(cam?.quaternion),fov:cam?.fov??null,distance:cameraDistance},
+    readiness:{assets_pending:a?.pending??null,park_pending:l?.pending??null,park_done:l?.done??null,
+      asset_events:a?.events?.length??null,last_asset_end:a?.events?.at(-1)?.end??null,asset_failures:a?.failures?.length??null,
+      build_gate:!!globalThis.__parkBuildGate,context_lost:g.isContextLost()},
+    resources:{geometries:R.info.memory.geometries,textures:R.info.memory.textures,programs:R.info.programs?.length??0}};
+}
+function driftGapStats(gaps){
+  const freezes=gaps.filter(g=>g>100);
+  return {freezes_over_100ms:freezes.length,freeze_gap_total_ms:r1(freezes.reduce((n,g)=>n+g,0)),
+    longest_gap_ms:r1(gaps.reduce((n,g)=>Math.max(n,g),0)),draw_interval_total_ms:r1(gaps.reduce((n,g)=>n+g,0))};
+}
+// Thresholds are comparison-quality gates, not a hardware diagnosis. No
+// iOS battery/thermal telemetry or hardware display present time is inferred.
+function driftComparison(results,interruptions,saveSame,focused=false){
+  const reasons=[],route_windows=[];
+  const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  const add=(list,x)=>{if(!list.includes(x))list.push(x)};
+  const posClose=(a,b,tolerance)=>Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&a.length>0&&
+    a.every((x,i)=>Number.isFinite(x)&&Number.isFinite(b[i])&&Math.abs(x-b[i])<=tolerance);
+  const poseClose=(a,b)=>a&&b&&posClose(a.player.position,b.player.position,.02)&&a.player.health===b.player.health&&
+    a.player.airborne===b.player.airborne&&a.player.flight===b.player.flight&&posClose(a.camera.position,b.camera.position,.02)&&
+    posClose(a.camera.quaternion,b.camera.quaternion,.002)&&Number.isFinite(a.camera.fov)&&a.camera.fov===b.camera.fov&&a.camera.distance===b.camera.distance;
+  const settings=(a,b)=>a&&b&&a.build===b.build&&same(a.display,b.display)&&same(a.render,b.render)&&
+    a.park_shadows.requested===b.park_shadows.requested&&a.park_shadows.mode===b.park_shadows.mode;
+  const ready=s=>!!s&&!!s.build&&s.readiness.assets_pending===0&&s.readiness.park_pending===0&&s.readiness.asset_failures===0&&
+    Number.isSafeInteger(s.readiness.park_done)&&!s.readiness.build_gate&&!s.readiness.context_lost&&
+    !['partial','unknown'].includes(s.park_shadows.mode)&&(s.park_shadows.requested!=='baked'||s.park_shadows.ready===65535);
+  const sameResources=(a,b)=>same(a.resources,b.resources)&&a.readiness.park_done===b.readiness.park_done&&
+    a.readiness.last_asset_end===b.readiness.last_asset_end&&a.readiness.asset_events===b.readiness.asset_events&&
+    a.park_shadows.ready===b.park_shadows.ready&&a.park_shadows.casters===b.park_shadows.casters;
+  const a=results[0],b=results.at(-1),ref=a?.drift_start;
+  if(results.length!==(focused?cpuStops.length:driftStops.length)||focused&&results.some((row,i)=>row.stop!==cpuStops[i].name)||a?.drift_reference!=='early'||b?.drift_reference!=='late'||
+     a?.window_s!==8||b?.window_s!==8||!ref||!a?.drift_end||!b?.drift_start||!b?.drift_end){
+    return {status:'inconclusive',comparable:false,reasons:['incomplete bookended route'],route_windows:[],delta:null};
+  }
+  if(!saveSame)add(reasons,'save changed');
+  for(const reason of interruptions)add(reasons,reason);
+  for(const row of results){
+    const issues=[],x=row.drift_start,y=row.drift_end;
+    if(!x||!y||!ready(x)||!ready(y))add(issues,'local assets or shadow state not ready');
+    if(!settings(ref,x)||!settings(ref,y))add(issues,'display or renderer settings changed');
+    if(x&&y&&!sameResources(x,y))add(issues,'resource installation or shadow state changed in window');
+    if(!(row.frames>=15&&Number.isFinite(row.measured_ms)&&row.measured_ms>=row.window_s*1000-250&&row.measured_ms<=row.window_s*1000+1000))add(issues,'measurement duration or frame count differs');
+    if(issues.includes('display or renderer settings changed'))add(reasons,'display or renderer settings changed');
+    if(row.drift_reference){for(const issue of issues)add(reasons,row.drift_reference+': '+issue);}
+    else route_windows.push({stop:row.stop,comparable:issues.length===0,reasons:issues});
+  }
+  for(const x of [a.drift_end,b.drift_start,b.drift_end]){
+    if(!poseClose(ref,x))add(reasons,'reference pose, camera or player state changed');
+    if(!sameResources(ref,x))add(reasons,'reference asset, geometry, texture, program or shadow inventory changed');
+  }
+  if(!(a.warmup_s===3&&b.warmup_s===3&&Number.isFinite(a.warmup_ms)&&Number.isFinite(b.warmup_ms)&&
+     a.warmup_ms>=2750&&b.warmup_ms>=2750&&Math.abs(a.warmup_ms-b.warmup_ms)<=500))add(reasons,'unequal actual reference warmup');
+  const near=(x,y)=>Number.isFinite(x)&&Number.isFinite(y)&&Math.abs(x-y)<=Math.max(1,Math.abs(x)*.02);
+  for(const key of ['calls','tris_k','shadow_calls','shadow_tris_k'])if(!near(a[key],b[key]))add(reasons,'reference workload changed: '+key);
+  const pct=(x,y)=>Number.isFinite(x)&&x>0&&Number.isFinite(y)?r1((y-x)*100/x):null;
+  const delta={throughput_pct:pct(a.throughput_fps,b.throughput_fps),p95_pct:pct(a.frame_p95,b.frame_p95),
+    median_frame_pct:pct(a.frame_med,b.frame_med),freezes_over_100ms:b.freezes_over_100ms-a.freezes_over_100ms};
+  if(delta.throughput_pct===null||delta.p95_pct===null)add(reasons,'reference timing unavailable');
+  const drift=delta.throughput_pct!==null&&Math.abs(delta.throughput_pct)>10||delta.p95_pct!==null&&Math.abs(delta.p95_pct)>15&&Math.abs(b.frame_p95-a.frame_p95)>2;
+  if(drift)add(reasons,'reference timing differs beyond drift threshold');
+  const routeInvalid=route_windows.some(x=>!x.comparable);
+  const status=reasons.length?'inconclusive':routeInvalid?'inconclusive-route':'stable';
+  return {status,comparable:status==='stable',drift_detected:drift,reference_controls_matched:!reasons.some(x=>x!=='reference timing differs beyond drift threshold'),
+    reasons,route_windows,delta,reference_thresholds:{max_throughput_change_pct:10,max_p95_change_pct:15,p95_min_difference_ms:2,workload_tolerance_pct:2},
+    note:'Within-run timing drift can reflect thermal, scheduler, GPU, background or other effects. No cause or speedup is inferred; compare matching fresh control/candidate runs only.'};
+}
+// Readiness key deliberately covers the same resources as the measured comparison.
+// Warm diagnostics are separate from the 14 measured rows; no timing sample is hidden.
+const DRIFT_WARM_LIMIT_MS=6000,DRIFT_WARM_MIN_MS=1500,DRIFT_WARM_STABLE_MS=1000;
+function driftWarmReady(s){return !!s&&!!s.build&&s.readiness.assets_pending===0&&s.readiness.park_pending===0&&s.readiness.asset_failures===0&&Number.isSafeInteger(s.readiness.park_done)&&!s.readiness.build_gate&&!s.readiness.context_lost&&!['partial','unknown'].includes(s.park_shadows.mode)&&(s.park_shadows.requested!=='baked'||s.park_shadows.ready===65535);}
+function driftWarmKey(s){return JSON.stringify([s.build,s.display,s.render,s.resources,s.readiness.park_done,s.readiness.asset_events,s.readiness.last_asset_end,s.park_shadows.requested,s.park_shadows.mode,s.park_shadows.ready,s.park_shadows.casters]);}
+function driftWarmSettled(samples){const tail=samples.slice(-3);return tail.length===3&&tail[2].at_ms-tail[0].at_ms>=DRIFT_WARM_STABLE_MS-10&&tail[2].at_ms>=DRIFT_WARM_MIN_MS&&tail.every(x=>driftWarmReady(x.state)&&driftWarmKey(x.state)===driftWarmKey(tail[0].state));}
+// For the two immediately adjacent untimed Wave draws only. The actual
+// player/camera may float gently even without input; record the exact pose
+// and reject large displacement, state or lens differences, no timer claim.
+function compactWitnessPose(a,b){
+  const diff=(x,y,max)=>Array.isArray(x)&&Array.isArray(y)&&x.length===y.length&&x.every(Number.isFinite)&&y.every(Number.isFinite)&&Math.hypot(...x.map((v,i)=>v-y[i]))<=max;
+  return a.player.health===b.player.health&&a.player.airborne===b.player.airborne&&a.player.flight===b.player.flight&&a.camera.fov===b.camera.fov&&a.camera.distance===b.camera.distance&&diff(a.player.position,b.player.position,.5)&&diff(a.camera.position,b.camera.position,.5)&&diff(a.camera.quaternion,b.camera.quaternion,.01);
+}
+// END Duo drift helpers.
+
 async function run(perf,R,mode,selector){
-  const hitchDetail=mode==='galleryhitch',order=mode==='galleryorder'||mode==='galleryorderidle'||hitchDetail,combat=mode==='hubcombat',pilotOnly=mode==='shadows',railOnly=mode==='rail',sweepOnly=mode==='static'||railOnly||combat||order,moving=mode==='movement',waveOnly=mode==='wave',coverOnly=mode==='wavecover',fullOnly=mode==='wavefull',diagnosticShadow=pilotOnly||sweepOnly||moving||waveOnly||coverOnly||fullOnly;
-  const STOPS=order?(mode==='galleryorderidle'?galleryIdleStops:galleryOrderStops):combat?combatStops:railOnly?railStops:pilotOnly?shadowStops:sweepOnly?sweepStops:moving?movementStops:waveOnly?waveStops:coverOnly?coverStops:fullOnly?fullStops:subsystemStops;
+  const parkDetail=mode==='duoparkdetail';
+  const cpu=mode==='duocpu',census=mode==='duocensus',drift=mode==='duodrift'||cpu||parkDetail,hitchDetail=mode==='galleryhitch',order=mode==='galleryorder'||mode==='galleryorderidle'||hitchDetail,combat=mode==='hubcombat',pilotOnly=mode==='shadows',railOnly=mode==='rail',sweepOnly=mode==='static'||railOnly||combat||order||drift||census,moving=mode==='movement',waveOnly=mode==='wave',coverOnly=mode==='wavecover',fullOnly=mode==='wavefull',diagnosticShadow=pilotOnly||sweepOnly||moving||waveOnly||coverOnly||fullOnly;
+  const measuredStops=(cpu||parkDetail)?cpuStops:drift?driftStops:order?(mode==='galleryorderidle'?galleryIdleStops:galleryOrderStops):combat?combatStops:railOnly?railStops:pilotOnly?shadowStops:sweepOnly?sweepStops:moving?movementStops:waveOnly?waveStops:coverOnly?coverStops:fullOnly?fullStops:subsystemStops;
+  const warmStops=drift?[...((cpu||parkDetail)?cpuStops.slice(0,-1):sweepStops),driftStops[0]].map(stop=>({...stop,driftWarm:true})):[];
+  const STOPS=drift?[...warmStops,...measuredStops]:measuredStops;
   const measureHub=combat&&params.get('dev')==='1'&&params.has('perf')&&params.has('bench');
-  let hub=null,gate=null,failure;
+  let hub=null,cpuProbe=null,parkProbe=null,gate=null,failure;
   const settles=[];
   if(combat)delete globalThis.__benchResults;
-  const reportParkShadows=mode==='static'||combat;
+  const reportParkShadows=mode==='static'||combat||drift||census;
+  const diagnosticModule=(census||parkDetail)?await import('./perf-group-census.js?v=0.1731.0-dev'):null;
+  let diagnostic=null,diagnosticFrame=0,compactWitness=null,pendingCompact=null;const censusRows=[];
   const installStallProbe=hitchDetail?(await import('./stall-probe.js?v=0.1438.0-dev')).installStallProbe:null;
   perf.benchActive=true;
   const overlay=document.querySelector('#perf-diag');if(overlay)overlay.style.display='none';
@@ -543,15 +792,19 @@ async function run(perf,R,mode,selector){
   };
   const stallProbe=installStallProbe?.(R);
   // One sample per game frame: the game draws once per requestAnimationFrame, so draw-to-draw is the frame pacing.
-  let lastDraw=0,lastFrame=null,settling=null;
+  let lastDraw=0,lastFrame=null,settling=null,warmCapture=null;
   view.draw=s=>{
+    if(census)diagnosticFrame++;
+    if(pendingCompact&&++pendingCompact.draws>2){compactWitness={status:'two ordinary draws did not submit baseline and witness',timed_window_stable:pendingCompact.timedStable};pendingCompact=null;}
     if(gate)scene=null; // Require this draw to submit a scene.
-    const t=now();stallProbe?.begin();
+    const t=now();if(warmCapture&&warmCapture.first_draw_ms===null)warmCapture.first_draw_ms=r1(t-warmCapture.started);stallProbe?.begin();
     if(hub){
       hub.begin(t);
       try{draw0(s,hub.stamp)}catch(error){hub.restore();throw error}
-    }else draw0(s);
+    }else if(parkProbe)parkProbe.draw(s);
+    else if(cpuProbe){cpuProbe.begin(t);draw0(s,cpuProbe.stamp)}else draw0(s);
     const end=now(),d=end-t,detail=stallProbe?.end();
+    cpuProbe?.end(t,end,d,acc,lastDraw?t-lastDraw:0);
     if(win&&lastDraw){win.gap.push(t-lastDraw);win.sim.push(acc.sim);win.update.push(Math.max(0,d-acc.render));win.render.push(acc.render);win.calls.push(acc.calls);win.tris.push(acc.tris);if(diagnosticShadow){win.shadowCalls.push(acc.shadowCalls||0);win.shadowTris.push(acc.shadowTris||0);win.active.push(pilot?.active?1:0);win.steps.push(acc.steps||0);if(acc.steps)win.simStep.push(acc.sim/acc.steps)}}
     if(combat&&win){const phase=greybox.bruiser.phase;win.bossPhases[phase]=(win.bossPhases[phase]||0)+1;}
     if(sweepOnly||moving){
@@ -584,16 +837,54 @@ async function run(perf,R,mode,selector){
     scene=sc;lastCam=cam;const hidden=[];
     if(hide)sc.traverse(o=>{if(o.userData.bench===hide&&o.visible){o.visible=false;hidden.push(o)}});
     hub?.enter(sc,cam);
-    const t=now();render0(sc,cam);const end=now();acc.render+=end-t;
-    hub?.leave(t,end);
+    const t=now();if(diagnostic)diagnostic.render(sc,cam,diagnosticFrame,()=>render0(sc,cam));
+    else if(pendingCompact&&sc===pendingCompact.scene&&cam===pendingCompact.camera&&cam?.isPerspectiveCamera&&!R.getRenderTarget()){
+      const request=pendingCompact;recordDrift();
+      const atlasState=()=>{const state=sc.children.find(o=>o.userData.parkSun)?.userData.parkSun,proof=parkAudit(state,R,sc);return proof&&state.ready===65535&&state.reason==='ready'?{ready:true,texture:proof.texture,passes:state.passes,calls:state.calls,triangles:state.triangles}:null};
+      const snapshot=driftSnapshot(R,sc,cam);
+      const match=(a,b)=>driftWarmReady(a)&&driftWarmReady(b)&&driftWarmKey(a)===driftWarmKey(b)&&compactWitnessPose(a,b)&&!driftInterruptions.size;
+      const invalid=(status)=>{pendingCompact=null;compactWitness={status,timed_window_stable:request.timedStable,baseline:request.baseline??null,snapshot}};
+      if(request.draws===1&&!request.baseline){
+        // An independent, uninstrumented ordinary baseline. The preceding
+        // timed window may have changed inventory; never reclassify it.
+        render0(sc,cam);recordDrift();const after=driftSnapshot(R,sc,cam);
+        if(!match(snapshot,after))invalid('untimed baseline not stable');
+        else request.baseline={before:snapshot,after,observed_ms:r1(t)};
+      }else if(request.draws===2&&request.baseline){
+        pendingCompact=null;
+        if(!match(request.baseline.after,snapshot)){invalid('untimed witness baseline changed');render0(sc,cam)}
+        else{const before=atlasState(),r=diagnosticModule.compactShadowWitness(R,sc,cam,()=>render0(sc,cam),before,atlasState);recordDrift();const after=driftSnapshot(R,sc,cam);compactWitness={...r.witness,timed_window_stable:request.timedStable,baseline:request.baseline,snapshot,after,armed_ms:request.armed,observed_ms:r1(t),draws_after_window:request.draws};if(!match(snapshot,after))compactWitness.status='inventory, pose or input changed during witness';}
+      }else{invalid('untimed baseline/witness frame order changed');render0(sc,cam)}
+    }else render0(sc,cam);const end=now();acc.render+=end-t;
+    hub?.leave(t,end);cpuProbe?.submit(t,end);
     acc.calls+=R.info.render.calls;acc.tris+=R.info.render.triangles;
     for(const o of hidden)o.visible=true;
   };
-  const benchStart=now(),results=[];const total=STOPS.reduce((n,s)=>n+s.phases.length,0);let done=0;
+  const route={perf,render:R.render,shadow:shadowMap.render};
+  const benchStart=now(),results=[],warmups=[];const total=measuredStops.reduce((n,s)=>n+s.phases.length,0);let done=0;
+  const driftInterruptions=new Set(),recordDrift=()=>{
+    if(!drift&&!census)return;
+    if(document.hidden)driftInterruptions.add('page hidden during run');
+    if(paused)driftInterruptions.add('game paused during run');
+    if(keys.size||physicalKeys.size||stick.id!==null||Math.hypot(padMove.x,padMove.z)>.15)driftInterruptions.add('gameplay input during run');
+  };
+  const driftResize=()=>driftInterruptions.add('viewport resized during run');
+  const driftInput=e=>{if(e.isTrusted)driftInterruptions.add('trusted input during run')};
+  const driftEvents=['keydown','pointerdown','touchstart','wheel'];
+  if(drift||census){
+    document.addEventListener('visibilitychange',recordDrift);
+    globalThis.addEventListener('resize',driftResize);
+    for(const e of driftEvents)document.addEventListener(e,driftInput,{capture:true,passive:true});
+    clearTouches();keys.clear();physicalKeys.clear();padStop();
+  }
   const show=(stop,i,phase,left)=>panel.textContent=`Joelbot benchmark · stop ${i+1}/${STOPS.length}: ${stop.name}\n${phase}  ·  ${left}  ·  ${done}/${total} windows  ·  no screenshots`;
   try{
     route: for(const [i,stop] of STOPS.entries()){
-      show(stop,i,'loading shortcut','');
+      show(stop,i,stop.driftWarm?'warm pass · loading shortcut':'loading shortcut','');
+      if(stop.driftWarm){
+        lastDraw=0;lastFrame=null;warmCapture={started:now(),first_draw_ms:null};
+        win={gap:[],sim:[],update:[],render:[],calls:[],tris:[],shadowCalls:[],shadowTris:[],active:[],steps:[],simStep:[],hitches:[],bossPhases:{}};
+      }
       if(!stop.idleHold)startTest(stop.id);
       combatMove=!!stop.move;if(combat){keys.clear();mouseSpin=false;scriptStep=0;
         if(stop.battle){greybox.evac.restore(0,false,0,0,3);updateEnemies(0);}else if(stop.boss!=null){greybox.evac.restore(63,true,0);greybox.bruiser.hits=stop.boss;updateEnemies(0);}}
@@ -604,14 +895,50 @@ async function run(perf,R,mode,selector){
       if(sweepOnly||moving||waveOnly||coverOnly||fullOnly)protection=60;
       if(stop.pilot){Object.assign(player,{x:greybox.origin+(waveShadowTest?69.2:15.5),y:waveShadowTest?20.1:8,z:waveShadowTest?-3:-17,vx:0,vy:0,vz:0,face:Math.PI/2});cx=player.x;cy=player.y+.85;cz=player.z;angle=targetAngle=waveShadowTest?Math.PI/2:.35;pitch=targetPitch=waveShadowTest?.13:.42;cameraDistance=waveShadowTest?8.9:6;protection=60;airborne=false;flight='ordinary';}
       resumeGame();
+      if(stop.driftWarm){
+        const started=warmCapture.started,shortcut_ms=r1(now()-started),settleStart=now(),samples=[];let settled=false;
+        do{
+          show(stop,i,'warm pass · untimed setup',Math.max(0,(DRIFT_WARM_LIMIT_MS-(now()-settleStart))/1000).toFixed(1)+' s limit');
+          await wait(.5);recordDrift();
+          samples.push({at_ms:r1(now()-settleStart),state:driftSnapshot(R,scene,lastCam)});
+          settled=driftWarmSettled(samples);
+        }while(!settled&&now()-settleStart<DRIFT_WARM_LIMIT_MS);
+        const gaps=win.gap;
+        warmups.push({stop:stop.name,phase:'warmup',settled,shortcut_ms,first_draw_ms:warmCapture.first_draw_ms,elapsed_ms:r1(now()-started),settle_ms:r1(now()-settleStart),frames:gaps.length,...driftGapStats(gaps),hitches:win.hitches,samples});
+        // No warmed sample contributes to the measured windows below.
+        warmCapture=null;win=null;lastDraw=0;lastFrame=null;
+        continue;
+      }
+      if(census){
+        const start=now(),samples=[];let settled=false;
+        lastDraw=0;lastFrame=null;
+        do{
+          show(stop,i,'settling diagnostic view',Math.max(0,(DRIFT_WARM_LIMIT_MS-(now()-start))/1000).toFixed(1)+' s');
+          await wait(.5);recordDrift();
+          samples.push({at_ms:r1(now()-start),state:driftSnapshot(R,scene,lastCam)});
+          settled=driftWarmSettled(samples);
+        }while(!settled&&now()-start<DRIFT_WARM_LIMIT_MS);
+        const before=driftSnapshot(R,scene,lastCam),settleMs=r1(now()-start);
+        diagnostic=diagnosticModule.createGroupCensus(R,diagnosticFrame);
+        try{
+          show(stop,i,'diagnostic sampling (not FPS)','');
+          const deadline=now()+3000;
+          while(!diagnostic.done&&now()<deadline){await wait(.1);recordDrift()}
+          const sample=diagnostic.finish();
+          const after=driftSnapshot(R,scene,lastCam);
+          censusRows.push({stop:stop.name,phase:'diagnostic',settled,settle_ms:settleMs,before,after,...sample,park_shadows:parkShadows(scene,R)});
+        }finally{diagnostic?.dispose();diagnostic=null}
+        done++;continue;
+      }
+      const warmupBegin=drift?now():0;if(drift)recordDrift();
       // A suspended page may have no settling draw at all. Do not pair its
       // first measured draw with the previous stop's final submission.
       if(stallProbe){lastDraw=0;lastFrame=null;settling=settlingTrace(now())}
       const entry=settling;
       if(combat){
         lastDraw=0;lastFrame=scene=null;
-        gate=hubReadiness(stop.name,R,()=>scene,shadowMap,i===0?60000:15000,i===0);
-      }else for(let k=SETTLE;k>0;k-=.5){show(stop,i,'settling',k.toFixed(1)+' s');await wait(.5)}
+        gate=hubReadiness(stop.name,R,()=>scene,shadowMap,i===0?60000:15000,i===0,route);
+      }else for(let k=SETTLE;k>0;k-=.5){show(stop,i,'settling',k.toFixed(1)+' s');await wait(.5);if(drift)recordDrift()}
       for(const [j,phase] of stop.phases.entries()){
         const [group,mode]=phase.split(':');
         if(stop.pilot){pilot=null;scene?.traverse(o=>{if(o.userData.fixedSun?.tile)pilot=o.userData.fixedSun});if(!pilot)throw Error('Fixed-shadow pilot did not initialise; no valid A/B result');pilot.enabled=mode==='on';}
@@ -624,23 +951,59 @@ async function run(perf,R,mode,selector){
             s.park_shadows.mode+' · pending '+s.assets_pending+'/'+s.park_pending+' · '+left+' s limit')));
           failure=gate.check();
           if(failure)break route;
-        }else{show(stop,i,phase,'settle');await wait(GAP)}
+        }else{show(stop,i,phase,'settle');await wait(GAP);if(drift)recordDrift()}
+        if(parkDetail){
+          const before=driftSnapshot(R,scene,lastCam),window_s=stop.window;
+          const probe=duoParkDetailProbe(draw0);
+          parkProbe=probe;
+          try{
+            for(let k=window_s;k>0;k-=.5){
+              show(stop,i,'Gallery and park CPU detail',k.toFixed(1)+' s');await wait(.5);
+              probe.check();recordDrift();
+            }
+          }finally{parkProbe=null}
+          results.push({stop:stop.name,window_s,before,after:driftSnapshot(R,scene,lastCam),...probe.report()});
+          if(stop.pool&&!compactWitness){
+            const after=results.at(-1).after;
+            const timedStable=driftWarmReady(before)&&driftWarmReady(after)&&driftWarmKey(before)===driftWarmKey(after);
+            if(!driftWarmReady(after)||driftInterruptions.size)compactWitness={status:'Wave CPU end not ready or interrupted; attribution skipped',timed_window_stable:timedStable};
+            else{
+              pendingCompact={scene,camera:lastCam,timedStable,armed:r1(now()),draws:0,baseline:null};
+              // Arm only after the measured result is closed. One natural
+              // baseline + one witness frame; no extra route or forced render.
+              show(stop,i,'Untimed compact draw attribution','');
+              const deadline=now()+2000;
+              while(pendingCompact&&now()<deadline){await wait(.1);recordDrift()}
+              pendingCompact=null;
+              if(!compactWitness)compactWitness={status:'no ordinary witness frame',timed_window_stable:timedStable};
+            }
+          }
+          done++;continue;
+        }
         if(moving||combatMove){clearTouches();keys.clear();physicalKeys.clear();padStop();scriptStep=0;}
         for(const k of Object.keys(combatTimes))delete combatTimes[k];const combatBegin=combat?combatState():null;const startPose=[player.x-greybox.origin,player.y,player.z].map(r1);
         if(measureHub)hub=hubProbe(!params.has('shadows')&&!params.has('shadow')?R:null);
+        if(cpu)cpuProbe=duoCpuProbe();
+        const warmupMs=drift?r1(now()-warmupBegin):null,driftStart=drift?driftSnapshot(R,scene,lastCam):null;
+        // A reference window starts with its own first draw; do not count a
+        // gap straddling the preceding warmup as measured frame pacing.
+        if(drift){lastDraw=0;lastFrame=null;}
+        const measuredBegin=drift?now():0;
         win={gap:[],sim:[],update:[],render:[],calls:[],tris:[],shadowCalls:[],shadowTris:[],active:[],steps:[],simStep:[],hitches:[],bossPhases:{}};globalThis.__waveProf={};
         const dur=stop.window??(stop.boss!=null?8:moving||combatMove?6:sweepOnly||waveOnly||coverOnly||fullOnly?3:j===0?BASE:VAR);
         for(let k=dur;k>0;k-=.5){
-          show(stop,i,phase,'measuring '+k.toFixed(1)+' s');await wait(.5);
-          if(gate&&(failure=gate.check(win)))break route;
+          show(stop,i,phase,'measuring '+k.toFixed(1)+' s');await wait(.5);if(drift)recordDrift();
+          if(gate&&(failure=gate.check(win,k<=.5)))break route;
         }
         if(gate&&win.gap.length<2){
           failure={stop:stop.name,reason:'too few measured draws',...settles.at(-1).final};break route;
         }
         gate=null;
+        const measuredMs=drift?r1(now()-measuredBegin):null,driftEnd=drift?driftSnapshot(R,scene,lastCam):null;
         const w=win;win=null;
         hub?.restore();
         const profile=hub?.report(w.gap.length);hub=null;
+        const cpuProfile=cpuProbe?.report(w.gap.length);cpuProbe=null;
         if(moving||combatMove){keys.clear();mouseSpin=false;}done++;const wp=globalThis.__waveProf||{};globalThis.__waveProf=null;const wf=Math.max(1,wp.frames||0);
         const g=R.getContext(),m=pick(w.gap,.5);
         const compactFrame=f=>f?.detail?{...f,detail:stallProbe.summarize(f.detail)}:f;
@@ -657,8 +1020,10 @@ async function run(perf,R,mode,selector){
           ...(reportParkShadows?{park_shadows:parkShadows(scene,R)}:{}),
           ...(sweepOnly||moving?{hitches:stallProbe?w.hitches.map(compactHitch):w.hitches,programs:R.info.programs?.length??0,assets_pending:globalThis.__assetTrace?.pending??null}:{}),
           ...(detailEvidence?{hitch_detail:detailEvidence}:{}),
-          ...(order?{window_s:dur,over18:w.gap.filter(x=>x>18).length,over25:w.gap.filter(x=>x>25).length,sim_mean:r1(w.sim.reduce((a,b)=>a+b,0)/Math.max(1,w.sim.length)),update_mean:r1(w.update.reduce((a,b)=>a+b,0)/Math.max(1,w.update.length)),render_mean:r1(w.render.reduce((a,b)=>a+b,0)/Math.max(1,w.render.length)),elapsed_ms:r1(now()-benchStart)}:{}),
+          ...(order||drift?{window_s:dur,over18:w.gap.filter(x=>x>18).length,over25:w.gap.filter(x=>x>25).length,sim_mean:r1(w.sim.reduce((a,b)=>a+b,0)/Math.max(1,w.sim.length)),update_mean:r1(w.update.reduce((a,b)=>a+b,0)/Math.max(1,w.update.length)),render_mean:r1(w.render.reduce((a,b)=>a+b,0)/Math.max(1,w.render.length)),elapsed_ms:r1(now()-benchStart)}:{}),
+          ...(drift?{drift_reference:stop.reference??null,warmup_s:SETTLE+GAP,warmup_ms:warmupMs,measured_ms:measuredMs,...driftGapStats(w.gap),drift_start:driftStart,drift_end:driftEnd}:{}),
           ...profile,
+          ...(cpu?{cpu_phases:cpuProfile,wave_profile:duoWaveProfile(wp)}:{}),
           ...(combat?{battle:stop.battle===true,boss_test:stop.boss??null,combat_start:combatBegin,combat_end:combatState(),boss_phase_frames:w.bossPhases,combat_profile:JSON.parse(JSON.stringify(combatTimes))}:{}),
           ...(moving?{script_steps:scriptStep}:{}),
           ...(fullOnly?{gpu_full_active:!!greybox.pools.wave.waves.opticsPilot?.fullActive(),shader_errors:shaderErrors,assets_pending:globalThis.__assetTrace?.pending??null}:{}),
@@ -670,6 +1035,11 @@ async function run(perf,R,mode,selector){
       globalThis.__benchOff=null;hide=null;
     }
   }finally{
+    diagnostic?.dispose();diagnostic=null;pendingCompact=null;
+    if(drift||census){
+      document.removeEventListener('visibilitychange',recordDrift);globalThis.removeEventListener('resize',driftResize);
+      for(const e of driftEvents)document.removeEventListener(e,driftInput,true);
+    }
     hub?.restore();panel.remove();stallProbe?.stop();
     for(const [o,k,f] of combatRestore)o[k]=f;if(combat){keys.clear();mouseSpin=false;jumpBuffer=0;}globalThis.__benchOff=null;hide=null;globalThis.__waveProf=null;if(moving)keys.clear();perf.benchActive=false;if(overlay)overlay.style.display='';
     globalThis.step=step0;view.draw=draw0;R.render=render0;if(diagnosticShadow){shadowMap.render=shadow0;if(pilot)pilot.enabled=true}
@@ -680,6 +1050,23 @@ async function run(perf,R,mode,selector){
   const saveSame=JSON.stringify(Object.entries(localStorage).sort())===saveBefore;
   const report={build:globalThis.buildVersion??(typeof buildVersion!=='undefined'?buildVersion:''),ua:navigator.userAgent,dpr:devicePixelRatio,
     viewport:innerWidth+'x'+innerHeight,flags:location.search,mode,camera_framing_pct:0,saveUnchanged:saveSame,note:'fps = reciprocal median frame time; throughput_fps = measured frames per elapsed interval; render = CPU submit time around renderer.render, not GPU time; calls/tris_k are main pass only; shadow_calls/shadow_tris_k separate when present; geometries/textures are counts, not bytes',results};
+  if(parkDetail){
+    report.note='Synchronous CPU wall time. Region statistics use observed spans. Null means no sample; zero means equal clock readings. Coverage is relative to all window draws. Deferred Wave and wakes are in effects. Wave internals are included in the applicable region. No Wave profile, frame pacing or GPU measurement in this mode.';
+    report.instrumented=true;
+    report.interruptions=[...driftInterruptions];
+    report.warmup=warmups.map(({stop,settled})=>({stop,settled}));
+    // Digest only after all CPU windows; no GPU timing and no timed-frame hooks.
+    report.compact_shadow_witness=compactWitness??{status:'no Wave witness'};
+    const w=report.compact_shadow_witness;
+    if(w.status==='available'&&driftInterruptions.size)w.status='run interrupted after witness';
+    if(w.ordered_rows){
+      const rows=w.ordered_rows;
+      try{if(globalThis.crypto?.subtle){const bytes=new TextEncoder().encode(JSON.stringify(rows));w.ordered_rows_sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('')}else w.hash_status='secure SHA-256 unavailable'}catch{w.hash_status='SHA-256 unavailable'}
+    }
+    const body=results.map(row=>row.stop+' · '+row.draws+' draws\n'+Object.entries(row.regions).map(([label,r])=>
+      label+' · '+r.samples+' samples · '+(r.mean_ms===null?'unobserved':r.mean_ms.toFixed(3)+' ms mean, '+r.p95_ms.toFixed(3)+' ms p95')).join('\n')).join('\n\n');
+    globalThis.__benchResults=report;summary(report,selector,body);return;
+  }
   if((sweepOnly||moving)&&globalThis.__assetTrace){
     const a=globalThis.__assetTrace,brief=phase=>a.events.filter(e=>e.phase===phase).sort((x,y)=>y.ms-x.ms).slice(0,10).map(e=>({asset:e.name,ms:r1(e.ms),ended:r1(e.end)}));
     report.asset_diagnostic={pending:a.pending,install_slowest:brief('install'),parse_sync_slowest:brief('parse-sync'),failures:a.failures.slice(0,12)};
@@ -696,8 +1083,20 @@ async function run(perf,R,mode,selector){
   }
   if(stallProbe){report.instrumented=true;report.stall_probe=stallProbe.metadata();}
   if(order){const a=results[0],b=results.at(-1);report.matched_view=JSON.stringify(a.camera)===JSON.stringify(b.camera)&&JSON.stringify(a.player_start)===JSON.stringify(b.player_start)&&a.backing===b.backing&&a.pr===b.pr&&a.assets_pending===0&&b.assets_pending===0;report.order_note='Early and late 12s Gallery windows, explicit matched 6-unit camera, .13 pitch and backing; prefix is seven unchanged stationary sweep stops. Idle control holds the same normal game loop for a matched 42s interval; fresh launch recommended for each run. Separate render submit is CPU time. Capped pacing does not identify GPU cost.';}
+  if(drift){
+    const warmFailures=warmups.filter(w=>!w.settled).map(w=>w.stop);
+    report.drift_warmup={policy:'Untimed real route preparation, including separately reported frame gaps and top hitches; cold stationary benchmark unchanged',limit_per_stop_ms:DRIFT_WARM_LIMIT_MS,min_per_stop_ms:DRIFT_WARM_MIN_MS,stable_ms:DRIFT_WARM_STABLE_MS,elapsed_ms:r1(warmups.reduce((n,w)=>n+w.elapsed_ms,0)),settled:warmups.length===warmStops.length&&!warmFailures.length,failures:warmFailures,stops:warmups};
+    const warmReasons=report.drift_warmup.settled?[]:['warm route did not settle: '+(warmFailures.join(', ')||'incomplete warm pass')];
+    report.drift=driftComparison(results,[...driftInterruptions,...warmReasons],saveSame,cpu);report.drift_route=cpu?'Focused Hub and Wave stationary stops, bracketed by identical eight-second Coolant Gallery references; opt-in CPU stamps':'Full park stationary (unchanged stops), bracketed by identical eight-second Coolant Gallery reference stops';
+    if(cpu){report.instrumented=true;report.cpu_phase_note='Opt-in view CPU update phases and aligned wall-clock residual only; not GPU timing or a baseline FPS comparison. Existing per-wave bucket measurements expanded; no new water timers.';}
+  }
   if(railOnly){const r=globalThis.__railBoundPilot??[];report.railPilot={active:r.length>0,tubes:r.length,originalTriangles:r.reduce((n,x)=>n+x.triBefore,0),reducedTriangles:r.reduce((n,x)=>n+x.triAfter,0)};}
   if(waveOnly||fullOnly){report.gpuFallback=!!globalThis.__waveGPUFailed||!!globalThis.__waveFullGPUFailed;report.shaderErrors=shaderErrors;}
+  if(census){
+    report.group_census={note:'One actual instrumented render per stop, then separate optional GPU query frames; not FPS or a measured static/drift window. GPU null means unavailable or invalid, never zero. CPU submit includes waits, not GPU time. Group totals count draw submissions, not unique meshes.',readiness_limit_ms:DRIFT_WARM_LIMIT_MS,sampling_limit_ms:3000,interruptions:[...driftInterruptions],stops:censusRows};
+    const body=censusRows.map(row=>row.stop+' · '+row.park_shadows.mode+' · '+(row.settled?'settled':'unsettled')+'\n'+(row.census?.totals?.main?.calls??'unavailable')+' main draws · GPU '+(row.gpu?.status==='available'?row.gpu.median_ms+' ms':row.gpu?.status??'unavailable')).join('\n\n');
+    globalThis.__benchResults=report;summary(report,selector,body);return;
+  }
   globalThis.__benchResults=report;
   summary(report,selector);
 }
@@ -768,7 +1167,7 @@ function summary(report,selector,body=table(report)){
   const ui=globalThis.joelDev,box=document.createElement('div');
   box.className='dev-stack';ui.benchmark.tests.append(box);
   const pre=document.createElement('pre');pre.style.margin='0 0 8px';
-  pre.textContent=report.mode==='wavewalls'?body:`Joelbot ${report.mode||'benchmark'} · ${report.build} · dpr ${report.dpr} · ${report.viewport} · backing ${report.results[0]?.backing} · save unchanged: ${report.saveUnchanged}\n`+body;
+  pre.textContent=report.mode==='wavewalls'?body:`Joelbot ${report.mode||'benchmark'} · ${report.build} · dpr ${report.dpr} · ${report.viewport} · backing ${report.results[0]?.backing??report.group_census?.stops[0]?.before?.display?.backing??'diagnostic'} · save unchanged: ${report.saveUnchanged}\n`+body;
 
   const copy=document.createElement('button'),again=document.createElement('button'),exit=document.createElement('button');
   copy.textContent='Copy JSON';again.textContent='Choose another';exit.textContent='Exit benchmark';
@@ -790,6 +1189,17 @@ function summary(report,selector,body=table(report)){
       r.stop+' · '+r.park_shadows.mode+'\n'+r.frame_med+' / '+r.frame_p95+' ms · '+r.shadow_calls+' shadow calls');
     pre.textContent='Median / p95 frame time · median shadow draws\n\n'+stops.join('\n\n')+'\n\n'+pre.textContent;
     box.append(status);
+  }
+  if(report.drift){
+    const status=document.createElement('p'),d=report.drift,a=report.results[0],b=report.results.at(-1);
+    status.textContent=(d.comparable?'Reference stable · eligible for a matched comparison':'Reference/route inconclusive · do not claim a performance difference')+
+      (a?.drift_reference==='early'&&b?.drift_reference==='late'?' · early / late: '+a.throughput_fps+' / '+b.throughput_fps+' FPS throughput, p95 '+a.frame_p95+' / '+b.frame_p95+' ms, >100 ms freezes '+a.freezes_over_100ms+' / '+b.freezes_over_100ms:'')+
+      (d.reasons.length?' · '+d.reasons.join('; '):'')+(d.route_windows.some(x=>!x.comparable)?' · route window checks incomplete; see JSON':'');
+    box.append(status);
+    if(report.drift_warmup){
+      const warm=report.drift_warmup,diag=document.createElement('p');
+      diag.textContent='Untimed warm pass · '+warm.stops.length+' stops · '+(warm.elapsed_ms/1000).toFixed(1)+' s · '+warm.stops.reduce((n,w)=>n+w.freezes_over_100ms,0)+' >100 ms freezes · '+(warm.settled?'settled':'not fully settled')+' · separate hitch data in JSON; cold stationary test unchanged';box.append(diag);
+    }
   }
   box.append(copy,again,exit,details);
   copy.onclick=()=>copyDiagnostic(JSON.stringify(report,null,1),copy,box);

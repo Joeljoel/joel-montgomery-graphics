@@ -1,9 +1,10 @@
 // Palm River roof transfer. Static rollers, transfer table and hangers share
 // one batch. The caller owns all lane timing and all boats on the slides.
 import * as T from './vendor/three.module.min.js';
-import {returnCase} from './palm-boathouse.js?v=0.1630.0-dev';
-import {indexStaticStone} from './exact-static-index.js?v=0.1630.0-dev';
-import {box,part,group,bake} from './models.js?v=0.1630.0-dev';
+import {returnCase} from './palm-boathouse.js?v=0.1731.0-dev';
+import {indexStaticStone} from './exact-static-index.js?v=0.1731.0-dev';
+import {box,part,group,bake} from './models.js?v=0.1731.0-dev';
+import {finishShader} from './park-finishes.js?v=0.1731.0-dev';
 // The seatless dispatch shell uses bit-identical tuple indexing; keep bounds lazy for translated guest clones.
 function indexOpenRing(g){
   const N=g?.attributes.position?.count,attrs=Object.entries(g?.attributes??{});
@@ -148,12 +149,46 @@ export function fitSwimRing(mesh,r){
   mesh.position.y+=r.ringFit*dry*(r.mounted?-.24:-.03);
 }
 
-export function palmFeed(live,SF,O,adult=.83){
+export function palmFeed(live,SF,O,adult=.83,finishAsset){
   const rack=group(live), trays=SF.trays;
   const X=trays.map(b=>b.x-O), left=X[0]-1.37,right=X[2]+1.37;
   // Extend the last tangent of the existing return to a cross-transfer
   // table. Its raised turn discs send boats to one of three sloped lanes.
-  const y=34.2, cross=4.65, roller=new T.CylinderGeometry(.18,.18,2.38,8);
+  const y=34.2, cross=4.65, roller=new T.CylinderGeometry(.18,.18,2.38,16);
+  // Keep the original upper contact faces on the sloped lanes. Refine
+  // the exposed lower half and use the cylinder's smooth radial normals.
+  const slopeRoller=roller.clone(),slopePosition=slopeRoller.attributes.position;
+  const chord=Math.cos(Math.PI/8);
+  for(let i=0;i<slopePosition.count;i++){
+    const x=slopePosition.getX(i),z=slopePosition.getZ(i);
+    if(x>0&&Math.round(Math.atan2(x,z)*8/Math.PI)%2){
+      slopePosition.setX(i,x*chord);slopePosition.setZ(i,z*chord);
+    }
+  }
+  const rubber=0x597389,probe=finishAsset?.existingProbe?.()??null;
+  const surface=new T.MeshStandardMaterial({vertexColors:true,envMap:probe,envMapIntensity:.83});
+  surface.onBeforeCompile=finishShader;
+  surface.customProgramCacheKey=()=>'park-mr-1';
+
+  function bakeHardware(parts){
+    // bake expands indexed corners in child order and consumes the parts.
+    // Capture their finishes first, then append MR before exact indexing.
+    const spans=parts.children.map(({geometry,material})=>[
+      geometry.index?.count??geometry.attributes.position.count,material.color.getHex()
+    ]);
+    const mesh=bake(parts),p=mesh.geometry.attributes.position;
+    const mr=new Uint8Array(p.count*2);
+    let at=0;
+    for(const [count,color] of spans){
+      const metalness=color===steel?(probe ? .78 : .48):0;
+      const roughness=color===rubber?.83:color===steel?.38:color===navy?.46:.36;
+      const m=Math.round(255*metalness),r=Math.round(255*roughness);
+      for(let i=0;i<count;i++){mr[at++]=m;mr[at++]=r}
+    }
+    mesh.geometry.setAttribute('parkMR',new T.BufferAttribute(mr,2,true));
+    mesh.material=surface;
+    return mesh;
+  }
   function beam(x,Y,z,u,V,w,c,d,h=d){
     const a=u-x,b=V-Y,e=w-z;
     const m=box(rack,c,(x+u)/2,(Y+V)/2,(z+w)/2,d,h,Math.hypot(a,b,e));
@@ -183,7 +218,7 @@ export function palmFeed(live,SF,O,adult=.83){
   box(brackets,navy,0,.04,0,.18,.34,2.34);
   box(brackets,amber,0,.22,0,.2,.085,2.38);
   for(const dz of [-.68,.68])box(brackets,steel,-.33,-.022,dz,.66,.13,.24);
-  const jaw=bake(brackets);
+  const jaw=bakeHardware(brackets);
   const clamps=new T.InstancedMesh(jaw.geometry,jaw.material,6);
   const matrix=new T.Matrix4();
   live.add(clamps);
@@ -197,7 +232,7 @@ export function palmFeed(live,SF,O,adult=.83){
     const start=cross+1.25,end=z-1.2;
     for(let j=0;j<10;j++){
       const t=(j+.5)/10;
-      part(rack,roller,j%3?steel:0x597389,x,y+(hold-.12-y)*t,start+(end-start)*t).rotation.z=Math.PI/2;
+      part(rack,slopeRoller,j%3?steel:rubber,x,y+(hold-.12-y)*t,start+(end-start)*t).rotation.z=Math.PI/2;
     }
     for(const side of [-1,1]){
       const sx=x+side*1.32;
@@ -220,8 +255,8 @@ export function palmFeed(live,SF,O,adult=.83){
     boat.position.set(x,hold,z);
     return {x,z,target:tray.h+.12,open:-1};
   });
-  const staticRack=bake(rack);staticRack.castShadow=false;
-  if(staticRack.geometry.attributes.position.count===10524)indexStaticStone(staticRack,100000,160000);
+  const staticRack=bakeHardware(rack);staticRack.castShadow=false;
+  if(staticRack.geometry.attributes.position.count===16188)indexStaticStone(staticRack,100000,160000);
   function update(i,drop,visible){
     const lane=channels[i],boat=boats[i];
     boat.visible=visible;
@@ -369,7 +404,13 @@ function runoutReturn(parent,b,finishAsset){
   const drum=new T.CylinderGeometry(radius,radius,2*b.halfWidth,16,1,true).rotateX(Math.PI/2);
   const station=new T.InstancedBufferAttribute(new Float32Array(count),1);
   drum.setAttribute('station',station);
-  const finish=new T.MeshPhongMaterial({color:steel,shininess:34,specular:0x526279});
+  // Share the park's existing reflection cards. Keep steel legible when
+  // the rack builds before those cards are available.
+  const probe=finishAsset?.existingProbe?.()??null;
+  const finish=new T.MeshStandardMaterial({
+    color:steel,metalness:probe ? .78 : .48,roughness:.38,envMap:probe,envMapIntensity:.83
+  });
+  finish.customProgramCacheKey=()=>'palm-return-drums-pbr-1';
   finish.onBeforeCompile=s=>{
     s.vertexShader='attribute float station; varying vec4 drumPoint;\n'+s.vertexShader
       .replace('#include <begin_vertex>','#include <begin_vertex>\n drumPoint=vec4(position,station);');
@@ -388,6 +429,14 @@ function runoutReturn(parent,b,finishAsset){
         diffuseColor.rgb*=.88+.16*grain;
         if(across>.93)diffuseColor.rgb*=.36;
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.51,.024),mark);
+      `)
+      .replace('#include <metalnessmap_fragment>',`
+        #include <metalnessmap_fragment>
+        // The dark end bands read as rubber. The rotating safety paint
+        // also stays dielectric, using the exact same mask as its colour.
+        float collar=across>.93?1.:0.;
+        metalnessFactor*=1.-max(collar,mark);
+        roughnessFactor=mix(mix(roughnessFactor,.83,collar),.39,mark);
       `);
   };
   const rack=new T.InstancedMesh(drum,finish,count),matrix=new T.Matrix4();
@@ -422,7 +471,7 @@ function runoutReturn(parent,b,finishAsset){
 }
 
 export function palmStationView(live,d,player,finish){
-  const {staff,palm,origin:O}=d,adult=palm.ringScale(false),showFork=palmFeed(live,staff,O,adult);
+  const {staff,palm,origin:O}=d,adult=palm.ringScale(false),showFork=palmFeed(live,staff,O,adult,finish);
   const flow=palmDispatch(),stock=staff.trays.map(()=>palmRaft(live,adult));
   // Transient presentation state, never part of the saved pump flags.
   palm.dispatch=flow;

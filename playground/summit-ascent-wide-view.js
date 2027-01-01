@@ -1,17 +1,19 @@
 // Effects and fixtures for the wide-terrace Warden ascent (?summitlayout=wide only). Reads summit-ascent-wide.js, never
 // changes it. summit-ascent-view.js still draws ?summitlayout=ascent.
-import {wrappedBeam} from './summit-climb-wide-view.js?v=0.1630.0-dev';
-import {upperWorks} from './summit-upper-view.js?v=0.1630.0-dev';
-import {railCannon,baffle} from './summit-rail-view.js?v=0.1630.0-dev';
+import {wrappedBeam} from './summit-climb-wide-view.js?v=0.1731.0-dev';
+import {upperWorks} from './summit-upper-view.js?v=0.1731.0-dev';
+import {railCannon,baffle,roundedStock} from './summit-rail-view.js?v=0.1731.0-dev';
 import {createCannon} from './summit-cannon-art.js?v=0.1338.0-dev';
+import {registerExactInstanceFrustum} from './works-occlusion.js?v=0.1731.0-dev';
+import {stationaryRoot} from './stationary-root.js?v=0.1731.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {roofBottles,contactor,shoulderValves,tieRods,lockingDogs,seizedCoupling,reliefValve,sightBubbles,bubblesPerPane} from './summit-rooftop-fixtures.js?v=0.1513.0-dev';
-import {summitRooftopView,roomImpulse} from './summit-rooftop-view.js?v=0.1630.0-dev';
-import {group,part,ball,box,rod,ring,bake} from './models.js?v=0.1630.0-dev';
-import {summitFinaleView} from './summit-finale-wide-view.js?v=0.1630.0-dev';
+import {summitRooftopView,roomImpulse} from './summit-rooftop-view.js?v=0.1731.0-dev';
+import {group,part,ball,box,rod,ring,bake} from './models.js?v=0.1731.0-dev';
+import {summitFinaleView} from './summit-finale-wide-view.js?v=0.1731.0-dev';
 import {summitVault} from './summit-vault-wide.js?v=0.1290.0-dev';
-import {summitEscapeView} from './summit-escape-wide-view.js?v=0.1630.0-dev';
-import {createWardenRig} from './summit-warden-rig.js?v=0.1513.0-dev';
+import {summitEscapeView} from './summit-escape-wide-view.js?v=0.1731.0-dev';
+import {createWardenRig} from './summit-warden-rig.js?v=warden-joints-1640';
 import {loadBreakerBox} from './shared-breaker.js?v=0.1513.0-dev';
 import {breakerDrop,fitBreaker} from './control-kit.js?v=0.1513.0-dev';
 import {summitPortDamage} from './summit-finale-arena-damage.js?v=0.1513.0-dev';
@@ -233,6 +235,49 @@ function portClearance(eye,p,O,floor,c,riser=false,panel=false){
     gap(c.x,1.8,c.z+.10,.89,1.8,.96);
 }
 
+// Retain the original pipe's lower rings and redistribute the exact upper
+// ring budget into two tangential circular elbows. The straight sections
+// remain seated inside every unchanged collar and the pressure gauge.
+function roundedFeedElbows(geo,path,side,inlet,joint,topY,wall){
+  const p=geo.attributes.position,n=geo.attributes.normal,radial=12,rows=53,stride=radial+1;
+  if((side!==1&&side!==-1)||p.count!==rows*stride||n.count!==p.count||geo.index?.count!==52*radial*6)return geo;
+  const first=14,last=38,a=path.getPointAt(first/52),b=path.getPointAt(last/52);
+  const near=(x,y)=>Math.abs(x-y)<1e-7;
+  if(!near(a.x,joint)||!near(b.x,inlet)||!near(a.z,wall)||!near(b.z,wall)||
+    !(a.y-topY<4.83&&a.y-topY>4.2&&b.y-topY<4.83&&b.y-topY>4.2))return geo;
+  const startNormals=Array.from({length:stride},(_,j)=>[n.getX(first*stride+j),n.getY(first*stride+j),n.getZ(first*stride+j)]);
+  // The untouched boundary rows must lie on the two straight risers.
+  for(let j=0;j<stride;j++){
+    const k=last*stride+j,[x,y,z]=startNormals[j];
+    if(Math.abs(y)>1e-5||Math.abs(n.getY(k))>1e-5||Math.abs(n.getX(k)+x)>1e-5||Math.abs(n.getZ(k)-z)>1e-5)return geo;
+  }
+  // 24 intervals: approach, six outer arc, ten header, six inner
+  // arc, exit. End points match all original route datums.
+  const rings=[[joint,topY+4.9,0]];
+  for(let j=1;j<=6;j++){
+    const t=j*Math.PI/12;
+    rings.push([joint-side*.55+side*.55*Math.cos(t),topY+4.9+.55*Math.sin(t),t]);
+  }
+  const left=joint-side*.55,right=inlet+side*.52;
+  for(let j=1;j<=10;j++)rings.push([left+(right-left)*j/10,topY+5.45,Math.PI/2]);
+  for(let j=1;j<=6;j++){
+    const t=Math.PI/2+j*Math.PI/12;
+    rings.push([inlet+side*.52+side*.52*Math.cos(t),topY+4.93+.52*Math.sin(t),t]);
+  }
+  if(rings.length!==last-first-1)return geo;
+  for(let i=0;i<rings.length;i++){
+    const [x,y,t]=rings[i],c=Math.cos(t*side),v=Math.sin(t*side);
+    for(let j=0;j<stride;j++){
+      const [u,w,z]=startNormals[j],nx=u*c-w*v,ny=u*v+w*c,k=(first+1+i)*stride+j;
+      p.setXYZ(k,x+.35*nx,y+.35*ny,wall+.35*z);
+      n.setXYZ(k,nx,ny,z);
+    }
+  }
+  // The geometry is immediately consumed by the unchanged indexed bake.
+  p.needsUpdate=n.needsUpdate=true;
+  return geo;
+}
+
 // Each bank owns its fade. The cannon enamel is shared with the climb,
 // so only swap local meshes. Live lamps still follow their original paint.
 function portCutaway(bank){
@@ -370,7 +415,18 @@ export function summitAscentView(scene,w){
   const aerated=new T.MeshBasicMaterial({map:flow,color:0xf5ffff,transparent:true,opacity:.66,depthWrite:false,side:T.DoubleSide});
   const up=new T.Vector3(0,1,0),va=new T.Vector3(),vb=new T.Vector3(),tube=new T.CylinderGeometry(1,1,1,16,8,true);
   {const p=tube.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),a=Math.atan2(z,x),u=y+.5;const r=(.68+.32*Math.sin(Math.PI*u)**.7)*(1+.065*Math.sin(a*5+u*12)+.05*Math.cos(a*3-u*21));p.setXYZ(i,x*r,y,z*r)}tube.computeBoundingSphere()}
-  const stream=geo=>{const g=group(root),a=new T.Mesh(geo,water),b=new T.Mesh(geo,aerated);b.scale.set(.58,1,.58);g.add(b,a);g.visible=false;return g};
+  // The parent still moves. These meshes keep their authored local transforms.
+  const composeLocalLeaves=g=>{
+    for(const mesh of g.children){
+      mesh.updateMatrix();
+      mesh.matrixAutoUpdate=false;
+    }
+  };
+  const stream=geo=>{
+    const g=group(root),a=new T.Mesh(geo,water),b=new T.Mesh(geo,aerated);
+    b.scale.set(.58,1,.58);g.add(b,a);composeLocalLeaves(g);g.visible=false;
+    return g;
+  };
   const span=(g,a,b,r)=>{va.set(...a);vb.set(...b).sub(va);const l=vb.length();g.position.copy(va).addScaledVector(vb,.5);g.quaternion.setFromUnitVectors(up,vb.normalize());g.scale.set(r,l,r);g.visible=l>.05};
 
   const teal=0x2397a8,fix=group(root);
@@ -531,7 +587,7 @@ export function summitAscentView(scene,w){
       panel.rotation.y=Math.PI/2;
       baffle(panel,{...b,w:b.d,d:b.w,z:0},0);
     }
-    const m=bake(panel),opaque=m.material,veil=opaque.clone();
+    const m=bake(panel,12324),opaque=m.material,veil=opaque.clone();
     m.castShadow=m.receiveShadow=true;veil.transparent=true;veil.depthWrite=false;
     shields.push({b,m,opaque,veil,side:!first});
   }
@@ -610,6 +666,7 @@ export function summitAscentView(scene,w){
     g.add(new T.Mesh(shellGeo,shellMat));const heart=new T.Mesh(shellGeo,foam);heart.scale.setScalar(.5);g.add(heart);
     ring(g,cream,0,0,0,.98,.1).rotation.x=Math.PI/2;rod(g,orange,0,.95,0,.42,.34);rod(g,navy,0,1.2,0,.2,.2);
     const m=new T.Mesh(shellGeo,lamp);m.scale.setScalar(.2);m.position.y=1.42;g.add(m,halo);halo.scale.setScalar(1.35);
+    composeLocalLeaves(g);
     g.scale.setScalar(w.lob.r);g.visible=false;return {g,lamp,halo};
   };
   const armed=grenade(rig.sockets.hand),lobs=Array.from({length:4},()=>grenade(root)),blast=w.lob.blast;
@@ -646,7 +703,11 @@ export function summitAscentView(scene,w){
     const m=bake(rounds,4560);
     const balls=new T.InstancedMesh(m.geometry,m.material,n);balls.frustumCulled=false;root.add(balls);
     rounds.visible=false;
-    feeders.push({path,balls,length,cuts});
+    m.geometry.computeBoundingSphere();
+    const sphere=m.geometry.boundingSphere;
+    const envelope=new T.Box3().setFromPoints(points.map(p=>new T.Vector3(...p))).expandByScalar(sphere.center.length()+sphere.radius+.02);
+    const publishBounds=registerExactInstanceFrustum(balls);
+    feeders.push({path,balls,length,cuts,envelope,publishBounds});
   }
   const rise=magazine.rise;
   {
@@ -840,7 +901,7 @@ export function summitAscentView(scene,w){
     if(q.c.roof){g.name='East magazine';g.scale.y=.55}
     const collar=q===w.bays[0]?group(g,0,rise,0):null;
     for(const k of [-1,1]){
-      box(frame,navy,k*(L+.2),.09,0,.5,.18,.74,.04);box(frame,steel,k*(L+.2),.42,0,.26,.6,.34,.04);
+      roundedStock(frame,navy,k*(L+.2),.09,0,.5,.18,.74,.04);roundedStock(frame,steel,k*(L+.2),.42,0,.26,.6,.34,.04);
       const hub=k<0&&collar?collar:frame,h=hub===frame?rise:0;
       for(const [x,c,r,d] of [[L+.14,gold,.52,.2],[L+.29,navy,.46,.14]]){const m=rod(hub,c,k*x,h,0,r,d);m.rotation.z=Math.PI/2}
       for(let i=0;i<6;i++){const a=i*Math.PI/3;rod(hub,cream,k*(L+.02),h+.43*Math.sin(a),.43*Math.cos(a),.05,.08).rotation.z=Math.PI/2}
@@ -848,7 +909,7 @@ export function summitAscentView(scene,w){
     if(collar)bake(collar);
     // A low hazard kerb under the glass ties the two feet together and marks the width that breaks.
     for(let i=0;i<8;i++)box(frame,i%2?navy:gold,(i-3.5)*L/4,.05,0,L/4,.1,.42);
-    const m=bake(frame);m.castShadow=m.receiveShadow=true;
+    const m=bake(frame,collar?5808:7728);m.castShadow=m.receiveShadow=true;
     const skin=new T.MeshBasicMaterial({color:0x6fe6ff,transparent:true,opacity:.34,depthWrite:false,side:T.DoubleSide});
     const radius=q.c.roof?.45:magazine.r;
     const pane=new T.Mesh(new T.CylinderGeometry(radius,radius,2*L,20,1,true),skin);pane.rotation.z=Math.PI/2;pane.position.y=rise;g.add(pane);
@@ -875,6 +936,7 @@ export function summitAscentView(scene,w){
   ),12,.092,7,false),water);
   spout.visible=false;root.add(spout);
   bake(conduit,31308);
+  stationaryRoot(conduit);
   function spillPose(g,q,p){
     const {bay}=q,side=Math.sign(q.x-bay.x),air=w.supply.air;
     const u=Math.min(1,q.t/air),land=q.t-air;
@@ -1034,7 +1096,7 @@ export function summitAscentView(scene,w){
   const shuttle=new T.Object3D();
   function showKit(){
     const k=w.kit,a=k.aim,g=k.cast,ball=carried.g;
-    for(const {path,balls,length,cuts} of feeders){
+    for(const {path,balls,length,cuts,envelope,publishBounds} of feeders){
       // Keep the pipe on the cliff even from the last stair. Its source
       // stops feeding when the first cannon floods.
       balls.visible=!k1.off||k1.offT<1;
@@ -1047,7 +1109,7 @@ export function summitAscentView(scene,w){
         shuttle.position.copy(path.getPoint(u));shuttle.quaternion.setFromUnitVectors(up,path.getTangent(u));
         shuttle.updateMatrix();balls.setMatrixAt(i,shuttle.matrix);
       }
-      balls.instanceMatrix.needsUpdate=true;
+      balls.instanceMatrix.needsUpdate=true;publishBounds(envelope);
     }
     // The fuse. It starts at pickup, and the last two seconds are hard to miss.
     const hot=k.held&&k.fuse<2,wink=Math.sin(time*(k.held?8+4.2*(w.supply.fuse-k.fuse):8))>0;
@@ -1164,7 +1226,7 @@ export function summitAscentView(scene,w){
       const [a,h]=pts[i-1],[u,v]=pts[i];
       path.add(new T.LineCurve3(new T.Vector3(a,topY+h,wall),new T.Vector3(u,topY+v,wall)));
     }
-    part(lines,new T.TubeGeometry(path,52,.35,12,false),teal,0,0,0);
+    part(lines,roundedFeedElbows(new T.TubeGeometry(path,52,.35,12,false),path,side,inlet,joint,topY,wall),teal,0,0,0);
     for(const a of [inlet,joint])for(const h of [1.45,3.84,4.72]){
       rod(lines,navy,a,topY+h,wall,.449,.22);
       rod(lines,cream,a,topY+h,wall,.458,.077);
@@ -1202,7 +1264,10 @@ export function summitAscentView(scene,w){
         m.material=enamel;
       }
     });
-    const headerPaint=bake(lines).material;
+    const headerPaint=bake(lines,11604).material;
+    // Satin-painted pressure lines, not a glossy plastic shell. Keep
+    // the same vertex palette and pressure tint through the veil clone.
+    headerPaint.shininess=29;headerPaint.specular.setHex(0x343e42);
     function park(pressure){
       const idle=c.off||c.aim?0:1-pressure;
       cradle.position.y=-.48*idle;
@@ -1284,7 +1349,7 @@ export function summitAscentView(scene,w){
     ring(stock,cream,0,-.015,0,.248,.028).rotation.x=Math.PI/2;
     rod(stock,navy,0,.144,0,.13,.056);
     rod(stock,orange,0,.195,0,.114,.074);
-    const round=bake(stock),reserve=[round.clone(),round.clone()];
+    const round=bake(stock,4800),reserve=[round.clone(),round.clone()];
     stock.add(...reserve);
     return {c,stock,round,reserve,needle,machine,park,screen,shutter,slats,bezel,cut:cutaway()};
   });
@@ -1400,6 +1465,7 @@ export function summitAscentView(scene,w){
       const t=new T.Mesh(new T.ConeGeometry(.1,.26,3),ice);t.position.set(Math.sin(a)*.6,.07,Math.cos(a)*.92);t.rotation.set(1.35*Math.cos(a),0,-1.35*Math.sin(a));t.scale.setScalar(.8);wreck.add(t);
     }
     wreck.visible=false;
+    stationaryRoot(wreck);
     const rim=glow(0x45e4ff,.9);
     for(const k of [-1,1]){const m=new T.Mesh(new T.BoxGeometry(.112,.07,q.l-.18),rim);m.position.set(k*(q.w/2+.08),.133,q.far);g.add(m)}
     const puddle=disc(glow(0x4fd8ee,.42),q.x,w.boss.y+.05,q.z,2.3);puddle.visible=false;
@@ -1487,6 +1553,7 @@ export function summitAscentView(scene,w){
     const lamp=glow(0x7a5a20);for(const k of [-.5,.5]){const m=new T.Mesh(shellGeo,lamp);m.scale.set(.09,.13,.09);m.position.set(q.out*.56,1.38,k);g.add(m);box(g,steel,q.out*.56,.69,k,.07,1.38,.07)}
     const landing=new T.Mesh(new T.RingGeometry(.83,.98,24),glow(orange,.85));
     landing.rotation.x=-Math.PI/2;landing.position.set(q.to.x,w.boss.y+.107,q.to.z);root.add(landing);
+    stationaryRoot(g);
     return {q,g,lamp,landing};
   });
   const jacket=seizedCoupling(root,rig,w,hazeMap),showValve=reliefValve(rig.sockets.core,w);
@@ -1666,7 +1733,7 @@ export function summitAscentView(scene,w){
       if(puffs.length<48&&Math.random()<dt*(t<2?14:3))puffs.push({x,y:y+.2,z,vx:(Math.random()-.5)*.5,vy:.8+Math.random()*.4,t:0,l:1.3+Math.random()*.7});
     });
     leaks.visible=leaks.count>0;if(leaks.visible)leaks.instanceMatrix.needsUpdate=true;
-    beads.count=n;beads.instanceMatrix.needsUpdate=true;
+    beads.count=n;if(n)beads.instanceMatrix.needsUpdate=true;
     n=0;for(const q of shards){
       q.t-=dt;q.vy-=13*dt;q.x+=q.vx*dt;q.z+=q.vz*dt;q.y=Math.max(q.floor+.09,q.y+q.vy*dt);
       if(q.t<=0)continue;
@@ -1676,7 +1743,7 @@ export function summitAscentView(scene,w){
       }else bs.setScalar(1.1);
       bq.setFromAxisAngle(fwd,q.r+=dt*9);mat.compose(va.set(q.x,q.y,q.z),bq,bs);shardMesh.setMatrixAt(n++,mat);
     }
-    for(let i=shards.length;i--;)if(shards[i].t<=0)shards.splice(i,1);shardMesh.count=n;shardMesh.instanceMatrix.needsUpdate=true;
+    for(let i=shards.length;i--;)if(shards[i].t<=0)shards.splice(i,1);shardMesh.count=n;if(n)shardMesh.instanceMatrix.needsUpdate=true;
     // The last volleys collect entirely in the raised hand. Nothing
     // draws from a shattered pane.
     full.visible=pulling;full.scale.setScalar(.12+.68*b.windup+.04*Math.sin(time*30));
@@ -2055,7 +2122,7 @@ export function summitAscentView(scene,w){
       const k=q.size*Math.min(1,q.t/.14);chipP.set(q.x,q.y,q.z);chipQ.setFromEuler(chipE.set(q.rx,q.ry,q.rz));chipS.setScalar(k);
       chipM.compose(chipP,chipQ,chipS);ceilingChips.setMatrixAt(n,chipM);ceilingChips.setColorAt(n,q.color);n++;
     }
-    ceilingChips.count=n;ceilingChips.instanceMatrix.needsUpdate=true;if(ceilingChips.instanceColor)ceilingChips.instanceColor.needsUpdate=true;
+    ceilingChips.count=n;if(n){ceilingChips.instanceMatrix.needsUpdate=true;if(ceilingChips.instanceColor)ceilingChips.instanceColor.needsUpdate=true;}
   }
   const finaleScene=summitFinaleView(root,w,rig,{burst,spark,flow});
   const escapeScene=summitEscapeView(root,w);
@@ -2710,7 +2777,7 @@ export function summitAscentView(scene,w){
       if(puffs.length<48&&Math.random()<dt*(fresh?20:6))puffs.push({x:x+(Math.random()-.5)*.6,y:y+.25,z:z+.1,vx:q.x*.22+(Math.random()-.5)*.3,vy:.8+Math.random()*.5,t:0,l:1.5+Math.random()*.8});
     });
     let sn=0;for(const q of puffs){q.t+=dt;q.x+=q.vx*dt;q.y+=q.vy*dt;const u=q.t/q.l;if(u<1){const k=(.5+1.7*u)*(u>.75?(1-u)*4:1);mat.makeScale(k,k,k).setPosition(q.x,q.y,q.z);smoke.setMatrixAt(sn++,mat)}}
-    for(let i=puffs.length;i--;)if(puffs[i].t>=puffs[i].l)puffs.splice(i,1);smoke.count=sn;smoke.instanceMatrix.needsUpdate=true;
+    for(let i=puffs.length;i--;)if(puffs[i].t>=puffs[i].l)puffs.splice(i,1);smoke.count=sn;if(sn)smoke.instanceMatrix.needsUpdate=true;
     // Jagged arcs jump about on each section: constant as it shorts out, an occasional flicker ever after.
     if((boltT-=dt)<=0){
       boltT=.05;boltN=0;
@@ -2722,7 +2789,7 @@ export function summitAscentView(scene,w){
           bs.copy(vb).sub(va);const l=bs.length();bq.setFromUnitVectors(fwd,bs.divideScalar(l));mat.compose(va.lerp(vb,.5),bq,bs.set(1,1,l));bolts.setMatrixAt(boltN++,mat);va.copy(vb);
         }
       }
-      bolts.instanceMatrix.needsUpdate=true;
+      if(boltN)bolts.instanceMatrix.needsUpdate=true;
     }
     bolts.count=boltN;
     // The arm: spray off the fist as it drags, sparks along it where it broke, and a wrecked elbow ever after.
@@ -2788,7 +2855,7 @@ export function summitAscentView(scene,w){
     let e=0;for(const q of hot){q.t-=dt;q.vy-=14*dt;q.x+=q.vx*dt;q.y+=q.vy*dt;q.z+=q.vz*dt;if(q.t>0){mat.makeTranslation(q.x,q.y,q.z);embers.setMatrixAt(e++,mat)}}
     for(let i=hot.length;i--;)if(hot[i].t<=0)hot.splice(i,1);
     embers.count=recoil&&recoil.t<.375?strikeSparks(recoil.t,e):e;
-    embers.instanceMatrix.needsUpdate=true;
-    spray.count=n;spray.instanceMatrix.needsUpdate=true;
+    if(embers.count)embers.instanceMatrix.needsUpdate=true;
+    spray.count=n;if(n)spray.instanceMatrix.needsUpdate=true;
   }};
 }

@@ -19,29 +19,29 @@ export function waveShrub({a,lush,bloom,heights,yaw,yaw2,skirt=0,close=false}){
   // Each blade has an ascending petiole, folded shoulders and a hooked
   // drip tip. Twist the margins around the tangent as the blade unfurls.
   // The large leaves have a separate tapered rib between the two panels.
-  function blade(x,y,z,angle,length,rise,bow,width,tone,phase,rib=false,petal=false){
+  function blade(x,y,z,angle,length,rise,bow,width,tone,phase,rib=false){
     const dx=cos(angle),dz=sin(angle),bend=sin(phase)*width*.72;
     const roll=.54*cos(phase*1.9),bias=sin(phase*2.7);
-    const wax=petal?.75:.68+.044*bias;
-    const start=vertex(x,y,z,tone,petal?.6:.36,wax+.08);
+    const wax=.68+.044*bias;
+    const start=vertex(x,y,z,tone,.36,wax+.08);
     const lanes=rib?[-1,-.13,0,.13,1]:[-1,0,1];
     const full=rib&&(y>0||width>.23&&rise>.18);
-    const rows=petal?[.40,.81]:full?[.24,.51,.73,.885]:rib||skirt||y>0||rise>.3?[.31,.59,.85]:[.34,.73];
+    const rows=full?[.24,.51,.73,.885]:rib||skirt||y>0||rise>.3?[.31,.59,.85]:[.34,.73];
     let last;
     for(const t of rows){
       const fold=sin(t*PI),curl=roll*(t*1.64-.47)+.17*bias;
-      const b=width*fold**(petal?.36:.82)*(1+(t-.5)*(petal?1.18:.57+.54*bias));
-      const curve=petal?0:.15;
+      const b=width*fold**.82*(1+(t-.5)*(.57+.54*bias));
+      const curve=.15;
       const slope=(rise+4*bow*(1-2*t))/(length*(1+curve*PI*cos(t*PI))),k=1/Math.hypot(slope,1);
       const row=rough.length;
       for(const f of lanes){
         const edge=Math.abs(f)===1;
         const across=f*b*(1+f*.12*bias),offset=across*cos(curl);
-        const ridge=(edge?(petal?.29:-.36):rib&&f===0?.055:0)*b+across*sin(curl);
+        const ridge=(edge?-.36:rib&&f===0?.055:0)*b+across*sin(curl);
         const reach=(t+curve*fold)*length-k*slope*ridge+f*b*.085*sin(phase+t*4);
         const side=offset+bend*fold*t;
         const h=t*rise+4*t*(1-t)*bow+k*ridge;
-        const tint=petal?.88+.44*t:(.49+.60*t)*(edge?.92+.13*f:rib?(f===0?1.89+.27*bias:1.05):1.2);
+        const tint=(.49+.60*t)*(edge?.92+.13*f:rib?(f===0?1.89+.27*bias:1.05):1.2);
         vertex(x+dx*reach-dz*side,y+h,z+dz*reach+dx*side,tone,tint,wax+(edge?.05:-.035));
         if(rib&&f===0){
           const i=paint.length-3;
@@ -57,6 +57,29 @@ export function waveShrub({a,lush,bloom,heights,yaw,yaw2,skirt=0,close=false}){
     }
     const tip=vertex(x+dx*length,y+rise,z+dz*length,tone,1.14,wax);
     for(let j=1;j<lanes.length;j++)indices.push(last+j-1,last+j,tip);
+  }
+
+  // The broad shoulders overlap in plan. A short, curved rim and a shallow
+  // cross-cup make each lobe distinct under the same light as the leaves.
+  function petal(x,y,z,angle,lift,tone){
+    const dx=cos(angle),dz=sin(angle),length=.427-.128*lift;
+    const phase=angle+.7,sweep=.047*sin(phase),curl=.20*cos(1.9*phase);
+    const centre=corner(.56,0,0),outline=[corner(0,0,0)];
+    for(const [t,span] of [[.36,.71],[.68,1],[.9,.69]])outline.push(corner(t,span,1));
+    outline.push(corner(1,0,0));
+    for(const [t,span] of [[.9,.69],[.68,1],[.36,.71]])outline.push(corner(t,span,-1));
+    for(let i=0;i<outline.length;i++)
+      indices.push(centre,outline[i],outline[(i+1)%outline.length]);
+
+    function corner(t,span,lane){
+      const width=.213*span,edge=lane*lane;
+      const reach=length*t-edge*.018*span;
+      const side=lane*width*(1+lane*.08*sin(phase))+sweep*sin(PI*t);
+      const cup=edge*width*.23+lane*width*curl;
+      const height=t*lift-.248*t*(1-t)+cup;
+      const gain=.68+.48*t+edge*.035+lane*.025*sin(phase+t);
+      return vertex(x+dx*reach-dz*side,y+height,z+dz*reach+dx*side,tone,gain,.82-.065*t+edge*.044);
+    }
   }
 
   // The long, dark leaves turn down over the stone lip. Shorter light
@@ -116,7 +139,7 @@ export function waveShrub({a,lush,bloom,heights,yaw,yaw2,skirt=0,close=false}){
       for(let i=0;i<5;i++){
         const t=u+i*2*PI/5;
         const lift=.205+.27*sin(t+.78*cos(u))+.045*sin(2*t+j);
-        blade(x,y-.065,z,t,.427-.128*lift,lift,-.062,.213,bloom,t+.7,false,true);
+        petal(x,y-.065,z,t,lift,bloom);
       }
     }
     stemStart=rough.length;
@@ -126,7 +149,7 @@ export function waveShrub({a,lush,bloom,heights,yaw,yaw2,skirt=0,close=false}){
       for(const [h,r,tone,f] of [[-.98,.043,0x589029,.72],[.015,.03,0x589029,1],[.125,.108,0xffb21e,1],[.242,.065,0xffe154,1]]){
         for(let k=0;k<5;k++){
           const t=u+2*k*PI/5;
-          vertex(x*f+r*cos(t),y+h,z*f+r*sin(t),tone,1,.8);
+          vertex(x*f+r*cos(t),y+h,z*f+r*sin(t),tone,h>.1?1+.045*cos(t-u):1,.8);
         }
       }
       for(let i=0;i<15;i++){

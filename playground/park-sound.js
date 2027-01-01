@@ -12,6 +12,7 @@ import augmentRocketTail,{rocketTapers} from './audio-lab/rocket-tail.js?v=thrus
 const motionBoosts={...rocketEvents,...rocketTapers};
 const softBoosts=new Set(Object.values(rocketTapers));
 const catalog=augmentRocketTail(augmentWaterDash(footstepFoley(augmentPark(augmentRocket(augmentThrowers(augmentWater(base)))))));
+catalog.clips.crawlerGrating={url:'sfx/roof_gate_rattle_01.wav',frames:24776,rate:48000};
 const beat=60/catalog.bpm, music=new Map(catalog.music.map(m=>[m.id,m]));
 music.set('torque',{role:'bed',url:'music/torque.wav',rate:48000,frames:1228800});
 music.set('scrubDefeat',{role:'cue',url:'music/scrubDefeat.wav',rate:48000,frames:95040});
@@ -451,6 +452,15 @@ export function parkSound(ctx,bus,score){
   // Only warm contact Foley at Filter Works. One or two loads per slice;
   // never prefetch these on the healthy park/other maps.
   const crawlerFoley={crawlerRoof:.76,crawlerRiser:.77,crawlerPlant:.71,crawlerDrag:.75};
+  // Upper gallery only. Gate hardware chatters behind the first plate
+  // fracture. Use the same decoded steel and low body takes as clawSlam.
+  const galleryHits={
+    crawlerArc:[['zap_ambient_01',.99,1.14],['zap_ambient_03',.57,1.39,.11]],
+    crawlerDeckBreak:[['claw_slam_03',.77,.91],['thrower_boss_land_settled_01',.57,.78],
+      ['crawler_roof_clang_04',.60,.94],['crawlerGrating',.72,.84,.092]],
+    crawlerWallHit:[['crawler_roof_clang_03',.85,.90],['thrower_boss_land_settled_02',.69,.79],
+      ['works_ram_drop_02',.51,.88]]
+  };
   const foleyGroups=Object.keys(crawlerFoley).map(k=>ids.get(events[k])||[]);
   const foleyQueue=Array.from({length:6},(_,i)=>foleyGroups.map(g=>g[i]).filter(Boolean)).flat();
   let crawlerWarmAt=-Infinity;
@@ -477,6 +487,18 @@ export function parkSound(ctx,bus,score){
   // Every layer is an existing recorded take, started in the contact frame. A cold layer stays silent.
   const slamLayers=[['claw_slam',.80,.87],['thrower_boss_land_settled',.66,.80],['works_ram_drop',.27,.84]];
   for(const [group] of slamLayers)foleyQueue.unshift(...(ids.get(group)||[]));
+  foleyQueue.unshift(...Object.values(galleryHits).flat().map(([id])=>id));
+  function galleryHit(layers){
+    const t=now();
+    for(const [id,gain,rate,delay=0] of layers){
+      const b=cache.get(id);
+      if(!b){load(id);continue} // No late replay after a cold decode.
+      if(ctx.state!=='running'||voices.size>=18)break;
+      const v=source(b,bus,gain,t+delay);
+      v.s.playbackRate.value=rate;voices.add(v);
+    }
+    return true;
+  }
   function clawSlam(){
     const t=now();
     for(const [group,gain,rate] of slamLayers){
@@ -540,6 +562,7 @@ export function parkSound(ctx,bus,score){
     }
     if(!throwers.contact(key,token))return true;
     if(Object.hasOwn(crawlerFoley,key))return crawlerFX(key,gain);
+    if(Object.hasOwn(galleryHits,key))return galleryHit(galleryHits[key]);
     if(key==='crawlerSlam')return clawSlam();
     // One approved boot-jet sample; never fall through to a boop or replay late.
     if(key==='chargedJump'){rocketFX(chargedBooster,.79);return true}

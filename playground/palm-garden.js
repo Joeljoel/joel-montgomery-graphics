@@ -1,5 +1,5 @@
-import {cliffGarden} from './cliff-garden.js?v=0.1630.0-dev';
-import {indexStaticStone} from './exact-static-index.js?v=0.1630.0-dev';
+import {cliffGarden} from './cliff-garden.js?v=0.1731.0-dev';
+import {indexStaticStone} from './exact-static-index.js?v=0.1731.0-dev';
 import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.1513.0-dev';
 // Local Palm River scenery. Sweep each rock face as one sectioned surface.
 // Coordinates are local to the park; the ledges have no collision of their own.
@@ -8,13 +8,13 @@ import {palmShoulder,shoulderRecess} from './palm-shoulder.js?v=0.951.0-palmterr
 import {staffRock} from './staff-rock.js?v=0.909.0-staffrock1';
 import * as T from './vendor/three.module.min.js';
 
-import {parkAsset} from './park-assets.js?v=0.1630.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1731.0-dev';
 
 // Synchronous callers retain the same ordered result. The async park builder
 // can resume each bounded section without publishing an incomplete park.
 export function palmGarden(...args){const build=palmGardenBuild(...args);for(;;){const next=build.next();if(next.done)return next.value}}
 export function* palmGardenBuild(root,tufts=[],gate=null){
-  const plants=cliffGarden(root);
+  const plants=cliffGarden(root,gate?.ordinaryPrefix);
   let seed=7831;
   const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
   const positions=[],colors=[],isRock=[],paint=new T.Color(),v=T.Vector3;

@@ -1,8 +1,8 @@
-import {staticSpatialBatchSliced} from './spatial-batch.js?v=0.1630.0-dev';
+import {staticSpatialBatchSliced} from './spatial-batch.js?v=0.1731.0-dev';
 import {ROCK,stoneSkin} from './splash-sandstone.js?v=0.1513.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {line} from './canopy-south-rock.js?v=0.1513.0-dev';
-import {group,part} from './models.js?v=0.1630.0-dev';
+import {group,part} from './models.js?v=0.1731.0-dev';
 
 // The rock that carries the ridge across the river, with both abutments and
 // the shelves stepping down the banks. One mason, one tone, one skin.
@@ -12,9 +12,10 @@ const palette=[0xd08954,0xda9961,0xbf784b,0xdfa066,0xc78251,0xce8e62];
 const STEP=[.92,1.5,.62,1.22,.8,1.66,.7,1.12,.56,1.38];
 const MID=-105,HALF=5.7,SILL=19,CROWN=26.58;
 // Mouth of the arch, looking along the river. Zero beyond the jambs.
-const mouth=z=>{
-  const t=Math.abs(z-MID)/HALF;
-  return t>=1?0:SILL+(CROWN-SILL)*Math.pow(1-t**4,.25);
+// Grow moves the same curve back into the rock, for edges hidden by the lip.
+const mouth=(z,grow=0)=>{
+  const t=Math.abs(z-MID)/(HALF+grow);
+  return t>=1?0:SILL+(CROWN-SILL+grow)*Math.pow(1-t**4,.25);
 };
 // Skewed plan: the south abutment stands downstream of the north one.
 const PLAN=[[144,-117.1],[147.4,-116.9],[148.3,-115.6],[148.4,-111.4],[149.4,-107.6],[149.8,-102.2],[152,-98.7],
@@ -96,6 +97,8 @@ export function* archRock(parent,shelves,ground){
         const s=s0+c,u=c/L-.5,edge=Math.min(1,Math.max(0,Math.min(c,L-c))/blunt),round=Math.sqrt(edge*(2-edge));
         let lo=low(s)+tilt*u,hi=high(s)+tilt*u;
         if(under&&under(s))lo=Math.max(lo,under(s)+chip+.10*Math.sin(s*2.3+wave)+.10);
+        // A clipped end thins under its own bed; it must not climb the arch.
+        if(hi-lo<.2&&under&&under(s))lo=Math.max(under(s)+.04,hi-.2);
         if(hi-lo<.2)hi=lo+.2;
         const h=hi-lo,pinch=.12*h*(1-round);
         const face=-push+skew*u+.08*recess*Math.sin(s*1.9+wave);
@@ -103,7 +106,10 @@ export function* archRock(parent,shelves,ground){
         const row=profile.map(([y,r,light])=>at(
           Math.min(0,face-recess*(1-r*(.22+.78*round))+lean*recess*(y-.5)),lo+pinch+(h-2*pinch)*y,light*tone*(.80+.20*round)));
         // The bed top runs back into the mass, closes, and returns underneath.
-        row.push(at(-back,hi-.02,.98*tone),at(-back,lo,.5*tone),[...row[0].slice(0,3),.46*tone]);
+        // Over the mouth the return stops just behind the joint sheet, above the vault.
+        const clipped=under&&under(s),[tx,tz]=path.at(s,clipped?-1.1:-back);
+        const tail=clipped?Math.max(lo,Math.min(hi-.05,mouth(tz,.34))):lo;
+        row.push(at(-back,hi-.02,.98*tone),[tx,tail,tz,.5*tone],[...row[0].slice(0,3),.46*tone]);
         return row;
       }),col);
     }
@@ -137,8 +143,18 @@ export function* archRock(parent,shelves,ground){
     }
     // Recessed joints and the cap, one continuous sheet from foot to crown.
     const sheet=[],n=Math.ceil(path.length/.8),inset=vary+recess*.86;
-    for(const s of [...Array.from({length:n+1},(_,i)=>path.length*i/n),...path.stops].sort((a,b)=>a-b)){
-      const [x,z]=path.at(s,-inset),y=top(s)-.2*scale,lo=Math.max(foot-.6,under?under(s)+.05:-9),[cx,cz]=core(x,z);
+    // Long chords used to cut across the opening. Add one column per face at
+    // each of twelve offsets: always 24, so the triangle count stays fixed.
+    const haunch=[];
+    if(under)for(const dir of [1,-1])for(const off of [-6.06,-6.03,-5.9,-5.6,-5.1,-4.4,4.4,5.1,5.6,5.9,6.03,6.06]){
+      const past=s=>dir*(path.at(s,-inset)[1]-MID-off)>=0;
+      let a=0,b=.1;
+      while(b<path.length&&(past(a)||!past(b))){a=b;b+=.1;}
+      for(let i=0;i<20;i++){const m=(a+b)/2;if(past(m))b=m;else a=m;}
+      haunch.push(Math.min(b,path.length));yield;
+    }
+    for(const s of [...Array.from({length:n+1},(_,i)=>path.length*i/n),...path.stops,...haunch].sort((a,b)=>a-b)){
+      const [x,z]=path.at(s,-inset),y=top(s)-.2*scale,lo=Math.max(foot-.6,under?mouth(z,.34):-9),[cx,cz]=core(x,z);
       yield;sheet.push([[x,Math.min(lo,y),z,.44],[x,y,z,.6],[x,y,z,.95],[(x+cx)/2,y+.12*scale,(z+cz)/2,1.02],[cx,y+.1*scale,cz,1]]);
     }
     skin(sheet,0xc78251);
@@ -173,19 +189,37 @@ export function* archRock(parent,shelves,ground){
     for(let x=138-2*rand();x<154;){const l=1.3+2.7*rand();cells.push([x,x+l,.42*rand(),.88+.2*rand()]);x+=l}
     ledges.push([p,p+w,cells]);p+=w;
   }
-  const ROWS=132;
+  const ROWS=132,SPAN=23,MARGIN=.52;
+  // Rounded lip on both faces, one surface with the vault. From behind the
+  // joint sheet, over the shoulder, to the front: [inset, depth in rock, light].
+  const LIP=[[1.12,.78,.46],[.46,.62,.88],[.34,.28,.82]];
+  const worn=rim=>Math.sqrt(Math.max(0,rim*(2-rim)));
   for(let i=0;i<=ROWS;i++){
     // Superellipse by angle, so jambs and crown are sampled evenly.
     const t=i/ROWS,a=Math.PI*t,c=Math.cos(a),q=Math.sin(a),k=Math.pow(c**4+q**4,-.25);
     const z=MID-HALF*k*c,y=SILL+R*k*q,w=edge(z,-1),e=edge(z,1),row=[];
-    for(let j=0;j<=30;j++){
-      const x=T.MathUtils.lerp(w+.42,e-.42,j/30);
+    const course=x=>{
       const bed=t+.007*Math.sin(x*.9+t*19)+.004*Math.sin(x*2.1),[p0,p1,cells]=ledges.find(l=>bed<l[1])||ledges.at(-1);
+      return [Math.min((bed-p0)*20,(p1-bed)*20,.3),cells];
+    };
+    const lip=side=>{
+      const bedding=worn(course((side<0?w:e)-side*MARGIN)[0]/.3);
+      return LIP.map(([inset,cut,light],n)=>{
+        const u=z-cut*c,wear=n?.05*(1-bedding)+.035*Math.sin(t*37+side*2):0;
+        return [edge(u,side)-side*(inset+wear),y+cut*.8*q,u,light*(.82+.18*bedding)];
+      });
+    };
+    row.push(...lip(-1));
+    for(let j=0;j<=SPAN;j++){
+      const x=T.MathUtils.lerp(w+MARGIN,e-MARGIN,j/SPAN),[gap,cells]=course(x);
       const [x0,x1,deep,tone]=cells.find(l=>x<l[1])||cells.at(-1);
-      const rim=Math.min((bed-p0)*20,(p1-bed)*20,x-x0,x1-x,.3)/.3,round=Math.sqrt(Math.max(0,rim*(2-rim)));
-      const cut=.03+deep*round+.5*(1-round);
-      row.push([x,y+cut*.8*q,z-cut*c,(.42+.50*round)*tone]);
+      const round=worn(Math.min(gap,x-x0,x1-x)/.3),bedding=worn(gap/.3);
+      // Shallow beds run out to the lip; the deep block relief starts inside it.
+      const inner=T.MathUtils.smoothstep(Math.min(x-w,e-x),1,1.65);
+      const cut=T.MathUtils.lerp(.03+.05*(1-bedding),.03+deep*round+.5*(1-round),inner);
+      row.push([x,y+cut*.8*q,z-cut*c,T.MathUtils.lerp(.58+.26*bedding,(.42+.50*round)*tone,inner)]);
     }
+    row.push(...lip(1).reverse());
     vault.push(row.reverse());yield;
   }
   skin(vault,0xce8e62);
@@ -235,6 +269,6 @@ export function* archRock(parent,shelves,ground){
   const m=part(group(parent),geo,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}));
   m.name=name;m.castShadow=false;
   const result=stoneSkin(m,ROCK.natural,name,undefined,0,true);
-  if(result.geometry.index?.count===351624&&!result.castShadow)void staticSpatialBatchSliced(result,16,'River arch cells');
+  if(result.geometry.index?.count===351408&&!result.castShadow)void staticSpatialBatchSliced(result,16,'River arch cells');
   return result;
 }

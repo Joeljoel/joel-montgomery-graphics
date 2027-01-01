@@ -2056,7 +2056,7 @@ null].map((spot,i,spots)=>{
     climb:['works',trip,site.point(134,8,15)],gallery:['coolant',trip,site.point(133,20,-10),Math.PI/2],
     // v0.414: the guard start sits past the crawler breach (milestone 2), beside the burst guard-room door.
     guard:['coolant',{...pumped,repairs:{mask:63,breach:true}},site.point(77,20,-11),Math.PI/2],
-    control:['coolant',clearedWorks,site.point(62,20,0),-Math.PI/2],
+    control:['coolant',clearedWorks,site.point(64,20,-11.5),.81],
     powered:['hub',restored,[16.5,8,41.8],Math.atan2(-3.05,-6.3)],
     canopy:['canopy',restored,null,Math.PI],
     floats:['hub',fullGap,[5,8,SEAM+6]],bank:['bank',fullGap]
@@ -4825,16 +4825,15 @@ null].map((spot,i,spots)=>{
   canopy.culvert={x:origin+118,z:-126.6,y:LV.bed,r:3.2,jam:0};
   // v0.97 Sun Wheel intake (local coords). A small pipe (r 1.0, about a third of the culvert's 3.2) takes lazy-river water
   // at the west bank of the north-west reach (z -105), runs buried under the knoll, crosses the closed slot behind the
-  // court rim and passes through the brown wall. On the far-bank side it pours down onto a small turbine in a pit inside
-  // a closed turbine house, which drives the Sun Wheel by a shaft. Nothing is switched: the flow follows the river surface
-  // over the intake lip (dry: none; the cleared fill raises it), the turbine eases up behind it, the wheel behind that.
-  // Not a passage: the house, screen and shaft are solid; the pipe is out of reach inside the bank, slot and wall.
+  // court rim and passes through the brown wall.
+  // The far-bank header feeds a crosswise runner. The feeder follows the terrace
+  // above head height. Only the alternate open layout needs a low cable tray.
   {
     const H=canopy.hydro={r:1,lip:19.9,z:-105,q:0,
       intake:{x:74.22,y:20.55,yaw:.77,half:2.04,depth:2.18,chamfer:.62,top:21.43},rim:47,wallE:39,wallW:33,outlet:{x:32.9,y:20.2},
-      pit:{x0:27.6,x1:33,z0:-107.8,z1:-102.2,floor:BANK-4.2},
-      house:{x0:26.6,x1:33,z0:-108.6,z1:-101.4,top:23.4},
-      turbine:{x:30.4,y:BANK-2.4,r:1.5,spin:0,speed:0},
+      pit:{x0:22.8,x1:33,z0:-105.8,z1:-101.4,floor:BANK-1.2},
+      house:{x0:20,x1:33,z0:backEdge,z1:-101.4,face:-105.8,guard:-102.22,top:23.4},
+      turbine:{x:27.25,y:BANK+1.72,z:-104.05,r:1.5,width:8.6,spin:0,speed:0},
       wheel:{x:.8,z:bankEdge-31.9,y:BANK+15.58,r:15.5,yaw:.39,period:2.3,cars:12,turn:0,angle:0,speed:0,
         ...lay?.wheel}}; // private wide-terrace layout only: square to the plaza
     const W=H.wheel,toW=(lx,lz)=>[W.x+lx*Math.cos(W.yaw)+lz*Math.sin(W.yaw),W.z-lx*Math.sin(W.yaw)+lz*Math.cos(W.yaw)];
@@ -4852,6 +4851,40 @@ null].map((spot,i,spots)=>{
       };
       return b;
     });
+    if(lay?.wide){
+      // Local distances from the loading car. Keep the rear cut between the
+      // pedestal shoes. The side grades let a missed rider walk out either way.
+      const B=W.bay={x:bx,z:bz,grade:BANK,edge:11.6,flat:5.8,drop:2.62,
+        heel:6.35,rear:-3.41,wing:-2.56,lip:2.455,end:3.95,rise:.08};
+      B.back=u=>Math.abs(u)<B.heel?B.rear:B.wing;
+      B.bed=u=>BANK-B.drop*clamp((B.edge-Math.abs(u))/(B.edge-B.flat));
+      B.height=(u,v)=>{
+        if(Math.abs(u)>=B.edge||v<B.back(u)||v>=B.end)return BANK;
+        if(v<B.lip)return B.bed(u);
+        return BANK+B.rise*Math.min(1,(B.end-v)/(B.end-B.lip),B.edge-Math.abs(u));
+      };
+      bank.sunBay=true;
+      bank.topAt=(X,z)=>B.height(X-W.board.x,z-bz);
+      // Use the game's dry-sill tolerance only on the two recovery grades.
+      bank.deckAt=(X,z)=>{
+        const u=Math.abs(X-W.board.x),v=z-bz;
+        return u>=B.flat&&u<B.edge&&v>=B.back(u)&&v<B.lip?B.bed(u):null;
+      };
+      // One-way contact over the actual low tread, including when parked.
+      // The ride's powered decks retain their own gate, carry and previousH.
+      const step=bed(bx,bz,12,4.96,BANK+.32,'sunThreshold',.24);
+      step.sunBay=step.oneWay=step.hydro=true;
+      const tread=(X,z)=>{
+        if(Math.abs(z-bz)>=2.48||Math.abs(X-W.board.x)>6)return null;
+        const pitch=2*Math.PI/W.cars,a=W.angle-pitch*Math.round(W.angle/pitch);
+        const y=W.y-W.r*Math.cos(a);
+        return y<=step.h&&Math.abs(X-W.board.x-W.r*Math.sin(a))<2.78?y:null;
+      };
+      step.contains=(X,z)=>tread(X,z)!=null;
+      step.deckAt=tread;
+      step.topAt=(X,z)=>tread(X,z)??-Infinity;
+      B.step=step;
+    }
     W.ridge=bed(-24.85,-93.5,16.3,51,BANK+16.4,'hill');
     W.land={x:origin-18.5,z:toW(-W.r,3.02)[1],y:W.ridge.h};
     W.rails=[];
@@ -4885,7 +4918,8 @@ null].map((spot,i,spots)=>{
       const b=bed(x,z,5.56,2.56,BANK+.91,'wheelPlanter',.91);
       b.hydro=true;return b;
     });
-    W.feet=[toW(-7,-.08),toW(7,-.08)];W.gear=toW(0,-1.3);H.shaft=[[30.4,H.house.z0],W.gear];
+    W.feet=[toW(-7,-.08),toW(7,-.08)];W.gear=toW(0,-1.3);
+    H.feeder=lay?.wide?{x:21.85,z:H.turbine.z,corner:lay.decks.t1[3]+.65}:null;
     const solid=b=>Object.assign(b,{hydro:true,noClimb:true});
     // Sampled full-water shore at z=-105 is x=73.58. Turn the screen
     // across the contour and bury its rear edge in the 21.4 m lawn.
@@ -4897,9 +4931,22 @@ null].map((spot,i,spots)=>{
     };
     H.stub=solid(boundedShape(I.x-depth*sn/2,H.z-depth*cs/2,2*half*cs+depth*sn,
       2*half*sn+depth*cs,top,'canopyPipe',(x,z)=>I.covers(x,z),top-19.73));
-    H.houseBox=solid(bed((H.house.x0+H.house.x1)/2,(H.house.z0+H.house.z1)/2,H.house.x1-H.house.x0,H.house.z1-H.house.z0,H.house.top,'sunHouse',H.house.top-BANK+.5));
-    const [a,b]=H.shaft,sx=b[0]-a[0],sz=b[1]-a[1],L2=sx*sx+sz*sz;
-    H.shaftBox=solid(shaped((a[0]+b[0])/2,(a[1]+b[1])/2,Math.abs(sx)+1,Math.abs(sz)+1,BANK+.75,'sunShaft',(x,z)=>{const t=clamp(((x-a[0])*sx+(z-a[1])*sz)/L2);return Math.hypot(x-a[0]-sx*t,z-a[1]-sz*t)<.4},1.25));
+    const {x0,x1,z0,face,guard,top:houseTop}=H.house;
+    const block=(a,b,c,e,h)=>solid(bed((a+b)/2,(c+e)/2,b-a,e-c,h,'sunHouse',h-BANK+.5));
+    H.houseBox=block(x0,x1,z0,face,houseTop);
+    // Close the narrow notch behind the first terrace. The grate stays at bank level.
+    if(H.feeder)block(lay.decks.t2[1],x0,z0,lay.decks.t1[2],houseTop);
+    H.runnerBox=block(x0,x1,face,guard,H.turbine.y+H.turbine.r+.06);
+    // A fall from the stairs can reach the projecting coping and cover.
+    H.headerBox=solid(bed(27.5,-104.85,11,1.9,22.67,'sunHouse',3.46));
+    solid(bed(26.5,-105.24,13,1.12,23.28,'sunHouse',.6));
+    if(!H.feeder){
+      const [x,z]=W.gear,dx=x-21.85,dz=z-H.turbine.z,L2=dx*dx+dz*dz;
+      H.shaftBox=solid(shaped(x-dx/2,z-dz/2,Math.abs(dx)+1,Math.abs(dz)+1,BANK+.75,'sunShaft',(u,v)=>{
+        const t=clamp(((u-x)*dx+(v-z)*dz)/L2);
+        return Math.hypot(u-x-dx*t,v-z-dz*t)<.4;
+      },1.25));
+    }
     H.feet=[...W.feet,W.gear].map(([x,z],i)=>solid(bed(x,z,i<2?1:1.6,i<2?1:1.6,BANK+(i<2?1.6:1.4),'sunFoot',2)));
   }
   canopy.boss={x:origin+118,z:-121,r:6.5};  // clearance reserved for the later Canopy boss (the culvert basin)
@@ -5201,7 +5248,7 @@ null].map((spot,i,spots)=>{
       const riding=p&&live&&!b.broken&&!carried&&d.aboard(p,b);
       b.previousH=p?b.h:h;b.x=x+origin;b.z=z;b.h=h;b.broken=!live;
       if(!p)continue;
-      const scoop=live&&!carried&&h<BANK+.21&&d.aboard(p,bank)&&b.contains(p.x,p.z)&&
+      const scoop=live&&!carried&&h<BANK+.21&&(W.bay?p.vy===0&&p.y>=BANK-.01&&p.y<=h+.01:d.aboard(p,bank))&&b.contains(p.x,p.z)&&
         Math.hypot(p.x-W.board.x,p.z-W.board.z)<1.9&&Math.abs(b.x-W.board.x)<.38;
       if(riding||scoop){
         if(riding){
@@ -5408,7 +5455,7 @@ null].map((spot,i,spots)=>{
     eng({at:[101,47.6],face:0},['survey',-3.86,2.42,2.02]);eng({at:[125,41.3],face:Math.PI,clip:true});
     const deck=route([[92,23.5],[150,23.5]],{y:20,loop:false,pause:[[0,[4,Math.PI/2]],[1,[4,-Math.PI/2]]]});
     eng({route:deck,y:20,speed:1,offset:0,clip:true});eng({route:deck,y:20,speed:.9,offset:.5});
-    const control=route([[80,30.2],[80,36]],{y:20,loop:false,pause:[[0,[5,Math.PI]],[1,[5,0]]]});
+    const control=route([[79.05,30.2],[79.05,36]],{y:20,loop:false,pause:[[0,[5,Math.PI]],[1,[5,0]]]});
     eng({route:control,y:20,speed:.8,clip:true});eng({at:[72.5,35.6],y:20,face:-Math.PI/2},['tap',3.327,.69,-Math.PI/2]);eng({at:[74,30.2],y:20,face:Math.PI},['record',4.24,-1.86,-1.04]);
     // --- Milestone 2 (v0.99) ---
     // Phase sequences: walk legs on [x,z,y] points (y follows real stairs/steps), waits, and custom timed poses
@@ -6499,6 +6546,15 @@ null].map((spot,i,spots)=>{
     //           them for 1.5 s; otherwise they keep swimming. Several riders can be off their rings at once.
     // Authored routes share the hit overlay. A queue pauses in simulation,
     // timed walks keep their route debt, and a moving ride keeps its rail.
+    // Append before contact registration so existing visitor slots stay stable.
+    // Same visibility predicate and reset lifetime as the inspection crew.
+    for(const c of works.consoles){
+      if(c.post===undefined)continue;
+      const s=Math.sin(c.yaw),f=Math.cos(c.yaw);
+      eng({at:[sx+c.x+f*c.post+s*.97,sz+c.z-s*c.post+f*.97],
+        y:20.012,face:Math.atan2(-s,-f)});
+      Object.assign(agents.at(-1),{consoleJob:c.job,anchored:true});
+    }
     const npcContact=(()=>{
       const W=pools.wave.waves,WO=pools.wave,river=canopy.river,G=canopy.geom;
       const lagoon=G.pads.find(p=>p.id==='plaza');
@@ -7586,22 +7642,41 @@ function pumpGallery(d,bed){
   w.exit={x:O+59.25,z:dz+4,h:20};
   w.door=block(59.25,4,4.5,1,25,'serviceGlass',20);
   block(59.25,4,4.5,1,31,'serviceGlass',25);
-  block(69.5,-6,10,1,31);block(57,-6,4,1,31);
-  w.control=gate(61.75,-6,5.5,1);
+  // One deck. Keep the old milestone readable by route probes only.
+  w.control={get broken(){return w.cleared}};
   block(74,-18,1,8,31);block(74,-7,1,2,31);
   w.arena=gate(74,-11,1,6);
   w.tank=block(80,-17.5,7,7,28,'tank');
   // Separate the wall instruments, sloping counter and forward plinth from the
   // actual mushroom. Only the last, compact solid can stop a switch shot.
-  const cx=69.29;
-  block(cx,-4.93,7.8,1.14,25.8,'controlDesk',20);
-  const desk=block(cx,-3.1,8,2.8,22.36,'controlDesk',20);
-  desk.topAt=(x,z)=>Math.min(22.36,21.36+(-1.7-(z-dz))*.36);
-  const bridge=block(cx,-2.87,2.08,3.26,22.38,'controlDesk',20);
-  bridge.topAt=(x,z)=>Math.min(22.38,21.86+Math.max(0,-1.74-(z-dz))*.17);
-  w.switch=block(cx,-1.01,1.32,.78,21.81,'controlDesk',20.4);
+  const {x:cx,z:cz}=w.consoleBay={x:60.4,z:-16.46};
+  block(cx,cz-4.93,7.8,1.14,25.8,'controlDesk',20);
+  const desk=block(cx,cz-3.1,8,2.8,22.36,'controlDesk',20);
+  desk.topAt=(x,z)=>Math.min(22.36,21.36+(cz-1.7-(z-dz))*.36);
+  const bridge=block(cx,cz-2.87,2.08,3.26,22.38,'controlDesk',20);
+  bridge.topAt=(x,z)=>Math.min(22.38,21.86+Math.max(0,cz-1.74-(z-dz))*.17);
+  w.monitor=block(69.5,-3.55,6.4,2.6,21.21,'controlDesk',20);
+  block(69.5,-4.28,6.2,.76,22.6,'controlDesk',21.21);
+  // Local +Z is the aisle. Keep the instrument hood low under both panes.
+  // Half-depth .70, rear .60 for instruments, .80 for the writing shelf.
+  w.consoles=[
+    {x:68.55,z:2.68,yaw:Math.PI,bays:2,post:-1.28,job:'level'},
+    {x:72.68,z:.36,yaw:-Math.PI/2,bays:1,post:0,job:'flow'},
+    {x:56.15,z:-10.25,yaw:Math.PI/2,bays:2,post:1.28,job:'pressure'},
+    {x:69.36,z:-20.84,yaw:0,bays:2,job:'reserve'}
+  ];
+  for(const c of w.consoles){
+    const side=Math.round(Math.sin(c.yaw)),front=Math.round(Math.cos(c.yaw));
+    const across=c.width=c.bays*2.56+.2;
+    c.high=front===1||side===1;
+    const span=(depth,v,top,base)=>block(c.x+side*v,c.z+front*v,
+      side?depth:across,side?across:depth,top,'controlDesk',base);
+    span(1.4,0,20.50,20);
+    span(.60,-.4,c.high?21.58:20.94,20.50);
+  }
+  w.switch=block(cx,cz-1.01,1.32,.78,21.81,'controlDesk',20.4);
   w.switch.reject=0;
-  w.button={x:w.switch.x,y:20,z:dz-.78,height:1.145,promptLift:2.02};
+  w.button={x:w.switch.x,y:20,z:dz+cz-.78,height:1.145,promptLift:2.02};
   const inFront=(p,reach)=>p.z>=w.button.z&&Math.abs(p.x-w.button.x)<=1.12&&
     Math.hypot(p.x-w.button.x,p.z-w.button.z)<reach;
   // The expanded obstacle ends .32 past the face (.16 overhang + .16 body).
@@ -7619,8 +7694,7 @@ function pumpGallery(d,bed){
     w.window.broken=w.panel===1;
     ladder.enabled=w.drop===1;
   }
-  w.guard={home:{x:O+64,z:dz-15,h:20,w:12,d:10},phase:.4,range:3,hunts:true};
-  d.sentries.push(w.guard);
+  w.guard={dead:true,cleared:true}; // Never register the retired patrol.
   worksBreach(w,d,block);
   w.units=Array.from({length:6},(_,i)=>{
     const x=87+8*i;
@@ -7661,9 +7735,7 @@ function pumpGallery(d,bed){
   function sync(){
     // v0.414: the guard-room door no longer opens on the overload. The crawler bursts it (works-chase.js).
     w.arena.broken=w.tripped&&w.breach.doorOpen?true:undefined;
-    w.control.broken=w.cleared;w.exit.broken=w.online&&!w.shot;
-    // v0.415: once the crawler has broken out of the guard room there is no separate guard to fight.
-    w.guard.cleared=w.cleared||w.breach.done;if(w.guard.cleared)w.guard.dead=true;
+    w.exit.broken=w.online&&!w.shot;
     for(const u of w.units)u.running=u.connected&&(!w.tripped||w.online);
   }
   w.release=()=>{
@@ -7673,7 +7745,7 @@ function pumpGallery(d,bed){
     deploy(w.online?3:0);w.door.open=0;w.door.broken=false;w.breach.settle();
     w.resetLine();w.shot=w.fault=0;w.surge=null;w.fill=w.online?1:0;sync();
   };
-  w.snapshot=()=>({mask:w.units.reduce((m,u,i)=>m|(Number(u.connected)<<i),0),cleared:w.cleared,online:w.online,breach:w.breach.done||undefined,frozen:w.breach.frozen||undefined,upper:w.breach.upper||undefined,deckBreak:w.arena413.route.span.broken||undefined,access:w.breach.access||undefined});
+  w.snapshot=()=>({mask:w.units.reduce((m,u,i)=>m|(Number(u.connected)<<i),0),cleared:w.cleared,online:w.online,breach:w.breach.done||undefined,frozen:w.breach.frozen||undefined,upper:w.breach.upper||undefined,deckBreak:w.arena413.route.span.broken||undefined,coupler:w.arena413.route.coupledOut||undefined,access:w.breach.access||undefined});
   w.restore=save=>{
     // Only a fresh hall starts with 1, 3 and 6 seated. A saved mask
     // describes every socket, including the ones left unplugged.
@@ -7691,11 +7763,14 @@ function pumpGallery(d,bed){
     w.breach.done=w.tripped&&(save?.breach===true||w.cleared);
     // Only a real v0.415 finale is a frozen statue. Legacy cleared/online records stay solved with the
     // crawler dormant in the arena (they never fought it), and never replay the fight.
-    w.breach.frozen=w.breach.done&&save?.frozen===true;
+    w.breach.frozen=w.cleared&&save?.frozen===true;
     w.breach.upper=w.breach.done&&!w.cleared&&save?.upper===true;
     w.breach.access=w.cleared||w.breach.upper&&save?.access===true;
     // Old upper saves start on intact steel. Keep the debris after a real clear.
     w.arena413.route.span.broken=w.breach.done&&(w.breach.upper||w.cleared)&&save?.deckBreak===true;
+    const route=w.arena413.route;
+    route.coupledOut=!!(route.span.broken&&(w.breach.access||save?.coupler===true));
+    route.arm.solid(false);
     w.switch.reject=0;w.release();
   };
   w.restore();
@@ -7787,8 +7862,6 @@ function worksBreach(w,d,block){
     // fight shows them already on the deck.
     B.encounter.restore(null,true);
     if(done&&!B.access&&!B.frozen&&!w.cleared)B.encounter.stage();
-    // The guard sentry came out with the crawler: once the breach has happened there is no duplicate guard.
-    w.guard.dead=w.cleared||done;
     for(const b of B.panels)B.setPanel(b,done?1:0);
     const A=w.arena413;
     if(A){A.shutter.broken=B.access;A.gateBlock.broken=done?true:undefined;for(const b of A.tear.pieces)b.broken=done?true:undefined}
@@ -7798,13 +7871,13 @@ function worksBreach(w,d,block){
   B.openGate=()=>{B.encounter.stage();B.gateOpen=true;w.arena413.gateBlock.broken=true};
   B.tearFrame=()=>{B.torn=true;for(const b of w.arena413.tear.pieces)b.broken=true};
   B.finish=()=>{
-    B.done=true;B.lock=false;w.guard.dead=true;d.parkSave.save();
+    B.done=true;B.lock=false;d.parkSave.save();
   };
   // v0.415: the real completion. Frozen by its own burst coolant: control unlocks (the old guard step).
   B.freeze=()=>{
     if(!B.done||!B.access||B.frozen||w.cleared)return;
     B.upper=false;B.frozen=true;for(const b of B.hull)b.broken=undefined;
-    w.cleared=true;w.guard.dead=true;w.control.broken=true;w.guard.cleared=true;
+    w.cleared=true;
     // Retire the encounter through the original reward/defeat hook.
     B.encounter.clear(B.defeat);
     if(!B.loader.dead)B.defeat?.(B.loader);
@@ -7927,6 +8000,13 @@ function worksArena(w,d,block){
   const R=A.route={entry:147.65,z:-29.05,y:27.6,front:-26.95,back:z0,wall:z0+.12,
     east:x1-1.8,inner:171,outer:x1,end:-9.56,button:-10.65,landX:167.55,landZ:-17.45,
     lip:160.6,far:163.15,trigger:154,impact:.74,steps:[]};
+  // The flattened jaws reach across the east runner. The thicker
+  // knuckle is inboard. Both participate in ordinary sides AND landings.
+  const zArm=-18.45;
+  const jaws=part(block(173.74,zArm,2.58,2.16,R.y+1.19,'arenaClaw',R.y));
+  const wrist=part(block(171.98,zArm,2.16,1.13,R.y+1.50,'arenaClaw',R.y));
+  R.arm={z:zArm,solid(on){jaws.broken=wrist.broken=!on},get solidNow(){return !jaws.broken}};
+  R.arm.solid(false);
   R.posts=[{x:151.9,z:R.z},{x:167.65,z:R.z},
     {x:R.east,z:-21.25,east:true},{x:R.east,z:-15.7,east:true}];
   A.catwalks=[];

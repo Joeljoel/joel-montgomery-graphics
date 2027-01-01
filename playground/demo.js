@@ -1,9 +1,9 @@
-import {indexStaticStone} from './exact-static-index.js?v=0.1630.0-dev';
+import {indexStaticStone} from './exact-static-index.js?v=0.1731.0-dev';
 import {loadPowerHardware,powerSeatTilt,powerLocator,dockIndicators} from './power-hardware.js?v=0.1513.0-dev';
-import {filmMap,flowingSurface,jetPockets,portStations} from './slide-flow.js?v=0.1630.0-dev';
+import {filmMap,flowingSurface,jetPockets,portStations} from './slide-flow.js?v=0.1731.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
-import {group,box,rod,part,ring,ball,bake,tube,paint} from './models.js?v=0.1630.0-dev';
+import {group,box,rod,part,ring,ball,bake,tube,paint} from './models.js?v=0.1731.0-dev';
 
 const navy=0x174078,blue=0x117ddd,aqua=0x19d9df,cream=0xfff7df,yellow=0xffbe19,
   coral=0xf93b35,lime=0x57ed84;
@@ -321,6 +321,55 @@ export function* flumeSteps(root,d,waterKey,jets,phase=0,palm=null){
 }
 
 // rope: the node list to draw; tip: the plug's tail in world space.
+// Only a stationary, seated Works lead gets this continuous sheath. The
+// authored solver/plug remains authoritative; carried, loose, preview and
+// other park supplies retain the original instanced render path verbatim.
+function seatedWorksSheath(points,floor){
+  if(points.length!==41||!points.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)&&Number.isFinite(p.z)&&p.y>=floor+.085))return null;
+  const path=new T.CurvePath(),r=.085,radial=12,sections=40;
+  let cursor=points[0];
+  // Roll the hard corners within the original polyline envelope, without
+  // extrapolation or vertical overshoot. Long straight runs stay straight.
+  for(let i=1;i<points.length-1;i++){
+    const p=points[i],before=points[i-1],after=points[i+1];
+    const a=p.distanceTo(before),b=p.distanceTo(after),trim=Math.min(.12,.45*a,.45*b);
+    if(!(trim>1e-7))return null;
+    const incoming=before.clone().sub(p).multiplyScalar(1/a),outgoing=after.clone().sub(p).multiplyScalar(1/b);
+    if(incoming.dot(outgoing)>.9)return null; // fail open for reversal/unsupported routes
+    if(incoming.dot(outgoing)<-.999999){path.add(new T.LineCurve3(cursor,p));cursor=p;continue}
+    const start=p.clone().addScaledVector(incoming,trim),end=p.clone().addScaledVector(outgoing,trim);
+    if(cursor.distanceToSquared(start)>1e-12)path.add(new T.LineCurve3(cursor,start));
+    path.add(new T.QuadraticBezierCurve3(start,p,end));cursor=end;
+  }
+  const tail=points[points.length-1];
+  if(cursor.distanceToSquared(tail)>1e-12)path.add(new T.LineCurve3(cursor,tail));
+  if(!(path.getLength()>0))return null;
+  const tube=new T.TubeGeometry(path,sections,r,radial,false);
+  // End caps are independent flat normals. The old plug/socket endpoint
+  // is unchanged; no new overlap is required to close the sheath.
+  const pos=Array.from(tube.attributes.position.array),normal=Array.from(tube.attributes.normal.array),uv=Array.from(tube.attributes.uv.array),index=Array.from(tube.index.array);
+  for(const end of [0,1]){
+    const ring=end?sections:0,center=points[end?40:0],n=path.getTangentAt(end).multiplyScalar(end?1:-1);
+    const base=pos.length/3;
+    pos.push(center.x,center.y,center.z);normal.push(n.x,n.y,n.z);uv.push(.5,.5);
+    for(let j=0;j<radial;j++){
+      const k=(ring*(radial+1)+j)*3;
+      pos.push(pos[k],pos[k+1],pos[k+2]);normal.push(n.x,n.y,n.z);
+      uv.push(.5+.5*Math.cos(2*Math.PI*j/radial),.5+.5*Math.sin(2*Math.PI*j/radial));
+    }
+    // Determine cap winding from the actual generated ring.
+    const a=new T.Vector3().fromArray(pos,(base+1)*3).sub(center),b=new T.Vector3().fromArray(pos,(base+2)*3).sub(center);
+    const forward=a.cross(b).dot(n)>0;
+    for(let j=0;j<radial;j++){const i=base+1+j,k=base+1+(j+1)%radial;if(forward)index.push(base,i,k);else index.push(base,k,i)}
+  }
+  tube.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  tube.setAttribute('normal',new T.Float32BufferAttribute(normal,3));
+  tube.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  tube.setIndex(index);tube.computeBoundingBox();tube.computeBoundingSphere();
+  if(!Number.isFinite(tube.boundingSphere.radius)||tube.boundingBox.min.y<floor-1e-5){tube.dispose();return null}
+  return tube;
+}
+
 function wire(root,d,tint=0xff6722){
   const mesh=new T.InstancedMesh(new T.CylinderGeometry(.085,.085,1,10),paint(tint),40);
   mesh.castShadow=true;root.add(mesh);
@@ -332,7 +381,31 @@ function wire(root,d,tint=0xff6722){
   // endpoints, not their identity, distance, or a quality threshold.
   const drawn=new Float64Array((mesh.count+1)*3);
   let priorLength=0;
-  return (rope,tip)=>{
+  let sheath=null,seatedKey=null,seatedRejected=null;
+  let key,points;
+  const showSeated=(rope,tip)=>{
+    if(!d.connected||!d.stillCable||typeof d.seatedLead!=='function'||rope!==d.rope||rope.length!==41)return false;
+    key??=new Float64Array(123);points??=Array.from({length:41},()=>new T.Vector3());
+    let sameAccepted=!!seatedKey,sameRejected=!!seatedRejected;
+    for(let i=0;i<points.length;i++){
+      const p=points[i],remaining=rope.length-1-i;
+      if(i){p.copy(rope[i]);if(i<4)p.lerp(socket,1-i/4);if(remaining<4)p.lerp(tip,1-remaining/4)}
+      else p.copy(socket);
+      const j=i*3;key[j]=p.x;key[j+1]=p.y;key[j+2]=p.z;
+      if(sameAccepted&&(seatedKey[j]!==p.x||seatedKey[j+1]!==p.y||seatedKey[j+2]!==p.z))sameAccepted=false;
+      if(sameRejected&&(seatedRejected[j]!==p.x||seatedRejected[j+1]!==p.y||seatedRejected[j+2]!==p.z))sameRejected=false;
+    }
+    if(sheath&&sameAccepted){sheath.visible=true;return true}
+    if(sameRejected)return false;
+    const geometry=seatedWorksSheath(points,d.cableFloor);
+    if(!geometry){seatedRejected=key.slice();return false}
+    if(!sheath){sheath=new T.Mesh(geometry,mesh.material);sheath.castShadow=mesh.castShadow;sheath.receiveShadow=mesh.receiveShadow;root.add(sheath)}
+    else{sheath.geometry.dispose();sheath.geometry=geometry}
+    seatedKey=key.slice();seatedRejected=null;sheath.visible=true;return true;
+  };
+  return (rope,tip,stationaryWorks=false)=>{
+    if(stationaryWorks&&showSeated(rope,tip)){mesh.visible=false;return}
+    if(sheath)sheath.visible=false;
     mesh.visible=!!rope.length;
     if(!mesh.visible)return;
     a.copy(socket);
@@ -846,7 +919,7 @@ export function supplyView(root,g,d,scene,p,view={}){
     }
     plug.updateMatrixWorld();
     if(tailLoc)tailLoc.getWorldPosition(tip);else plug.localToWorld(tip.set(0,0,PLUG.body/2+.06));
-    cable(plug.visible?rope:[],tip);
+    cable(plug.visible?rope:[],tip,view.style==="Works"&&!!kit&&!preview&&plug.visible);
   };
   // For tests: the drawn plug and the rope tip it hands to the cable mesh.
   draw.parts={plug,tip,cell,get kit(){return kit}};

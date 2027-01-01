@@ -1,14 +1,31 @@
 // Hardware on the south face of the second terrace. The only moving
 // foundation belongs to the traverse, never to the park collision list.
 import * as T from './vendor/three.module.min.js';
-import {group,box,rod,ring,bake} from './models.js?v=0.1630.0-dev';
+import {group,box,rod,ring,bake,part} from './models.js?v=0.1731.0-dev';
 import {createCannon} from './summit-cannon-art.js?v=0.1338.0-dev';
 
 const ink=0x101f33,navy=0x253957,steel=0x48647d,alloy=0xb4cddc,
   teal=0x117887,ochre=0xc46e16,gold=0xffba23,cream=0xffefd8,copper=0xd7632a;
 const pair=[-1,1],H=Math.PI/2;
-function cast(g){
-  const m=bake(g);
+// Rigid, solid-colour parts only. Keep r160 RoundedBoxGeometry's
+// five-step grid indexed through bake. The bake discards UVs.
+export function roundedStock(parent,color,x,y,z,w,h,d,r){
+  const grid=new T.BoxGeometry(1,1,1,5,5,5),{position,normal}=grid.attributes;
+  const n=new T.Vector3();
+  r=Math.min(w/2,h/2,d/2,r);
+  for(let i=0;i<position.count;i++){
+    const a=position.getX(i),b=position.getY(i),c=position.getZ(i);
+    const u=Math.sign(a),v=Math.sign(b),s=Math.sign(c);
+    n.set(a-u*.1,b-v*.1,c-s*.1).normalize();
+    normal.setXYZ(i,n.x,n.y,n.z);
+    position.setXYZ(i,(w/2-r)*u+n.x*r,(h/2-r)*v+n.y*r,(d/2-r)*s+n.z*r);
+  }
+  const geo=new T.BufferGeometry().setIndex(grid.index);
+  geo.setAttribute('position',position).setAttribute('normal',normal);
+  return part(parent,geo,color,x,y,z);
+}
+function cast(g,corners){
+  const m=bake(g,corners);
   m.castShadow=m.receiveShadow=true;
   return m;
 }
@@ -55,8 +72,8 @@ export function railCannon(root,c,w){
   }
   for(const k of pair){
     const x=X+k*(W/2-.26);
-    box(fixed,navy,x,3,.35,.51,1.7,.89,.06);
-    box(fixed,gold,x,3,.79,.41,1.36,.1,.04);
+    roundedStock(fixed,navy,x,3,.35,.51,1.7,.89,.06);
+    roundedStock(fixed,gold,x,3,.79,.41,1.36,.1,.04);
     for(const y of [2.61,3.34])boss(fixed,ink,x,y,.86,.109,.09);
   }
   // Two separate insulated feeds run along the plinth and return up
@@ -88,14 +105,14 @@ export function railCannon(root,c,w){
     // Keep the receiver lens circular while the low profile casing
     // clears the underside of the running saddle at every position.
     shell.scale.y=(q.body.h-q.y)/1.125;
-    box(shell,navy,0,-.1,-.31,2.28,2.38,.65,.12);
-    box(shell,cream,0,0,.001,2.17,2.03,.2,.13);
-    box(shell,teal,0,0,.089,1.91,1.81,.12,.08);
-    box(shell,ink,0,0,.14,1.69,1.59,.09,.07);
-    box(shell,gold,0,1.03,-.11,2.32,.19,.58,.07);
+    roundedStock(shell,navy,0,-.1,-.31,2.28,2.38,.65,.12);
+    roundedStock(shell,cream,0,0,.001,2.17,2.03,.2,.13);
+    roundedStock(shell,teal,0,0,.089,1.91,1.81,.12,.08);
+    roundedStock(shell,ink,0,0,.14,1.69,1.59,.09,.07);
+    roundedStock(shell,gold,0,1.03,-.11,2.32,.19,.58,.07);
     for(const i of pair)for(const j of pair)boss(shell,steel,.964*i,.866*j,.113,.06,.039);
     for(let j=-3;j<=3;j++)box(shell,steel,j*.21,-1.1,.04,.095,.19,.065);
-    cast(shell);
+    cast(shell,5712);
     const lens=lamp(0x5cffff);
     boss(face,ochre,0,0,.19,.79,.13);
     boss(face,navy,0,0,.26,.646,.08);
@@ -106,7 +123,7 @@ export function railCannon(root,c,w){
       box(face,lens,k*.51,0,.314,.16,.14,.028);
     }
     boss(face,lens,0,0,.31,.306,.075);
-    cast(face);
+    cast(face,4800);
     for(const k of pair){
       box(wreck,0x49333a,k*.46,-.02,.24,.32,1.13,.11).rotation.z=k*.23;
       for(const h of [-.29,.18,.4])boss(wreck,copper,k*.41,h,.32,.105,.19);
@@ -117,7 +134,7 @@ export function railCannon(root,c,w){
     cast(wreck);
     return {q,power,face,lens,wreck};
   });
-  cast(fixed);
+  cast(fixed,28644);
   // Drive tyres bear on the bright lower race. Each wheel's angular
   // displacement follows actual translation, including the braking ramp.
   const wheel=pair.map(k=>{
@@ -164,24 +181,24 @@ export function railCannon(root,c,w){
 // stay within the shield's collision footprint.
 export function baffle(g,b,x){
   const {w,d,h:y,thickness:h,z}=b;
-  box(g,navy,x,y-h/2-.06,z,w,h-.12,d,.11);
-  box(g,0x64416a,x,y-h*.48,z,w-.22,h-.51,d+.024,.09);
+  roundedStock(g,navy,x,y-h/2-.06,z,w,h-.12,d,.11);
+  roundedStock(g,0x64416a,x,y-h*.48,z,w-.22,h-.51,d+.024,.09);
   // The two stout skids keep the grill up off the paving.
   for(const i of pair){
     const X=x+(w*.5-.37)*i;
-    box(g,steel,X,y-h+.135,z,.72,.27,d+.13,.058);
-    box(g,0x482a50,X,y-h*.5,z,.56,h-.35,d+.07,.09);
+    roundedStock(g,steel,X,y-h+.135,z,.72,.27,d+.13,.058);
+    roundedStock(g,0x482a50,X,y-h*.5,z,.56,h-.35,d+.07,.09);
     box(g,ink,X,y-.042,z,.18,.11,d-.42);
   }
   for(const k of pair){
     const p=z+k*d*.5;
-    box(g,ink,x,y-h*.49,p,w-1,h-.96,.079,.039);
+    roundedStock(g,ink,x,y-h*.49,p,w-1,h-.96,.079,.039);
     for(let j=0;j<4;j++)box(g,steel,x,y-.68-j*(h-1.33)/3,p+k*.055,w-1.2,.115,.16).rotation.x=-k*.28;
     for(const i of pair){
       box(g,alloy,x+(w*.5-.39)*i,y-h*.49,p,.17,h-.39,.11);
       for(const H of [.3,h-.34])boss(g,navy,x+(w*.5-.39)*i,y-H,p+k*.07,.056,.064);
     }
   }
-  box(g,gold,x,y-.11,z,w,.22,d,.072);
-  for(const i of pair)box(g,cream,x+i*(w/2-.46),y-.108,z,.38,.236,d+.02,.056);
+  roundedStock(g,gold,x,y-.11,z,w,.22,d,.072);
+  for(const i of pair)roundedStock(g,cream,x+i*(w/2-.46),y-.108,z,.38,.236,d+.02,.056);
 }

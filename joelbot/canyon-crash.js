@@ -6,28 +6,40 @@
   const clamp=(v,a=0,b=1)=>min(b,max(a,v));
   const mix=(a,b,k)=>a+(b-a)*k;
   const ease=(a,b,t)=>{const k=clamp((t-a)/(b-a));return k*k*(3-2*k)};
-  const socket=Object.freeze([.78,1.005,-.03]);
+  const socket=Object.freeze([0,.46,-.595]);
   // Add two joint intervals ahead of the bay. Keep the last jump,
   // takeover and full run to the wall independent of the new cut.
-  const stationBack=156,lead=stationBack+76,release=3.52;
-  const snap=10.4,dropAt=12.28,launchAt=13.77,impact=14.05;
-  const black=14.63,wake=15.18,duration=19.29;
+  const pounce=.39,land=.68,shaftLength=.624;
+  const stationBack=348,lead=stationBack+76,release=3.52;
+  const snap=12.4,dropAt=14.28,launchAt=15.77,impact=16.05;
+  const black=16.63,blackHold=1.15,wake=17.18+blackHold,duration=21.29+blackHold;
   const cuts=[
-    [0,'intercept'],[1.09,'tussle'],[1.93,'platform'],[2.86,'throw'],
-    [4.49,'barrier'],[5.16,'brake'],[7.32,'retry'],[9.23,'strain'],
-    [10.78,'reaction'],[11.65,'closing'],[12.22,'escape'],[black,'black'],[wake,'down'],
-    [16.84,'rise'],[18.01,'release']
+    [0,'intercept'],[1.09,'tussle'],[2.27,'platform'],[2.78,'throw'],
+    [4.02,'alarm'],[5.49,'barrier'],[7.46,'brake'],[9.32,'retry'],[11.23,'strain'],
+    [12.78,'reaction'],[13.65,'closing'],[14.22,'escape'],[black,'black'],[wake,'down'],
+    [18.84+blackHold,'rise'],[20.01+blackHold,'release']
   ];
   // Map performance keys only. Flight, recoil debris, the axles and
   // the wall all run in physical seconds.
   const beats=[[0,0],[1.42,1.42],[1.83,1.56],[2.53,1.67],[2.86,1.8],
     [3.34,2.14],[release,2.26],[3.63,2.43],[4.06,3.26],[4.49,3.93],
     [5.16,4.94],[5.87,5.72],[6.56,6.48],[7.02,6.79],[7.56,7.24],[8.63,7.93],[8.784,8.04],
-    [9.33,8.57],[9.85,8.9],[snap,9.21],[10.55,9.36],[11.13,9.87],
-    [11.47,10.42],[11.65,10.65],[dropAt,10.8],[12.61,11.17],[13.27,11.62],
-    [launchAt,12.27],[impact,12.55],[black,13.43],
-    [wake,14.22],[16.84,16.25],[18.01,17.8],[duration,19.25]];
-  function acting(time){
+    [9.33,8.57],[9.85,8.9],[10.4,9.21],[10.55,9.36],[11.13,9.87],
+    [11.47,10.42],[11.65,10.65],[12.28,10.8],[12.61,11.17],[13.27,11.62],
+    [13.77,12.27],[14.05,12.55],[14.63,13.43],
+    [15.18,14.22],[16.84,16.25],[18.01,17.8],[19.29,19.25]];
+  // Separate authored poses from the film clock. Preserve the fight
+  // and give the two reciprocal lenses their own full action beats.
+  function stageTime(t){
+    // Extend only the black hold. Every visible aftermath pose keeps its original timing.
+    if(t>=black)t=max(black,t-blackHold);
+    if(t<=4.02)return t;
+    if(t<5.49)return 4.02+(t-4.02)*.71/1.47;
+    if(t<7.46)return 4.73+(t-5.49)*.73/1.97;
+    return t-2;
+  }
+  function acting(seconds){
+    const time=stageTime(seconds);
     let i=1;
     while(i<beats.length-1&&time>beats[i][0])i++;
     const [a,u]=beats[i-1],[b,v]=beats[i];
@@ -70,19 +82,19 @@
       if(mark===stop)break;
     }
     const n=arc.length-1;
-    // Match the incoming speed, carry the rail joint through the bay
-    // at speed, scrub under load, then run away as the brake parts.
-    // Integrate each linear acceleration, solving the middle speed
-    // from the measured remaining arc, including sub-tick overrun.
-    // A late start (e.g. a delayed clear) can only spend the arc left.
-    // Leave positive travel for the pulls even on a shortened run-in.
-    const blend=min(.84,.4*arc[n]/max(1,v0)),rush=impact-snap;
-    const dive=2.87,equal=3.43,mid=(dive+equal)/2;
-    const scale=min(1,.72*(arc[n]-blend*v0/2)/((mid-blend/2)*28+5*rush));
-    const bay=28*scale,gain=10*scale;
-    const coast=(arc[n]-blend*v0/2-(mid-blend/2)*bay-.5*gain*rush)/(impact-mid);
-    const final=coast+gain;
-    const keys=[[0,v0],[blend,bay],[dive,bay],[equal,coast],[snap,coast],[impact,final]];
+    // The station pass remains at 28 m/s. Integrate the smooth
+    // throttle and brake ramps by their midpoints, solving for the
+    // cruise speed that puts the front bumper on the surveyed wall.
+    const blend=min(.84,.4*arc[n]/max(1,v0)),depart=2.87,cruiseAt=5.49;
+    const load=8,mid=(depart+cruiseAt)/2,braking=impact-(load+snap)/2;
+    const rush=(impact-snap)/4,free=arc[n]-.5*blend*v0;
+    // Let the shoes bite hard on the last pull. Carry the established
+    // launch speed through the breach so the camera stays outside
+    // until the dust covers the opening.
+    const scale=min(1,free/400),bay=28*scale,loaded=17.6*scale,final=20.7*scale;
+    const cruise=(free-(mid-.5*blend)*bay-braking*loaded-rush*(final-loaded))/(impact-mid-braking);
+    const keys=[[0,v0],[blend,bay],[depart,bay],[cruiseAt,cruise],
+      [load,cruise],[snap,loaded],[impact,final]];
     function sample(t){
       t=max(0,t);
       if(t>=impact){
@@ -91,9 +103,13 @@
       }
       let speed=v0,distance=0;
       for(let j=1;j<keys.length;j++){
-        const [a,v]=keys[j-1],[b,w]=keys[j],dt=min(t,b)-a;
-        speed=mix(v,w,dt/(b-a));
-        distance+=(v+speed)*dt*.5;
+        const [a,v]=keys[j-1],[b,w]=keys[j],dt=min(t,b)-a,u=dt/(b-a);
+        // Keep the station run-in. Ease into and out of braking,
+        // then build speed to the collision with a cubic surge.
+        const surge=a===snap;
+        speed=mix(v,w,j===1?u:surge?u*u*u:u*u*(3-2*u));
+        distance+=j===1?(v+speed)*dt*.5:
+          dt*(v+(w-v)*(surge?u*u*u/4:u*u*(1-u/2)));
         if(t<=b)break;
       }
       let lo=0,hi=n;
@@ -135,5 +151,5 @@
     q.done=true;
     return true;
   }
-  globalThis.CanyonCrash=Object.freeze({approach,prelude,socket,room,begin,skip,tick,shot,cuts,acting,release,stationBack,lead,dropAt,launchAt,impact,black,wake,snap,duration,ease,mix,clamp});
+  globalThis.CanyonCrash=Object.freeze({approach,prelude,pounce,land,shaftLength,socket,room,begin,skip,tick,shot,cuts,acting,stageTime,release,stationBack,lead,dropAt,launchAt,impact,black,wake,snap,duration,ease,mix,clamp});
 })();

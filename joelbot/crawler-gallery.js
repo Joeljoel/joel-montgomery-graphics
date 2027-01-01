@@ -1,7 +1,7 @@
 // Service gallery, drawn from the same slabs and quarter circle as collision.
 import * as T from './vendor/three.module.min.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
-import {group,part,box,rod,bake} from './models.js?v=0.1630.0-dev';
+import {group,part,box,rod,bake} from './models.js?v=0.1690.0-dev';
 
 const ink=0x142333,blue=0x245069,paint=0x167d87,steel=0x95acb6,edge=0xffbd22,slot=0x091421;
 const pi=Math.PI,clamp=T.MathUtils.clamp;
@@ -135,9 +135,16 @@ function decking(room,d,R){
       box(g,ink,w*((i+.5)/marks-.5),-.099,front+.004,.19,.142,.012).rotation.z=.39;
     // Folded toe board, bolted stanchions and a double return rail.
     box(g,ink,0,.079,back,w,.16,.12);
-    for(const h of [.56,1.09])box(g,edge,0,h,back,w,.073,.073);
+    for(const h of [.56,1.09]){
+      if(!east)box(g,edge,0,h,back,w,.073,.073);
+      else for(const s of [-1,1]){
+        const end=s*w/2,start=R.arm.z-z+s*1.76;
+        box(g,edge,(start+end)/2,h,back,Math.abs(end-start),.073,.073);
+      }
+    }
     for(let i=0;i<=n;i++){
       const u=(w-.18)*(i/n-.5);
+      if(east&&Math.abs(z+u-R.arm.z)<1.82)continue;
       box(g,edge,u,.54,back,.066,1.1,.066);
       box(g,blue,u,.11,back,.145,.22,.17);
     }
@@ -204,9 +211,13 @@ function decking(room,d,R){
       // The centre tears out first. Let the two tails roll and
       // settle the grating parallel to the floor before the small bounce.
       const age=gone?t:0,down=i===1?2:.4;
-      const fall=(Math.sqrt(down*down+42*(R.y-20.31))-down)/21;
+      // The severed plates take the blow with the claw before free fall.
+      // Recompute touchdown so the extra travel ends at the same floor.
+      const impulse=i===1?3.22:2.96;
+      const drop=impulse*(1-(1-Math.min(age/.16,1))**2.45);
+      const fall=(Math.sqrt(down*down+42*(R.y-20.31-impulse))-down)/21;
       const u=Math.min(age,fall),bounce=age-u,arc=Math.sin(pi*u/fall);
-      g.position.set(x+(i-1)*.83*u,R.y-down*u-10.5*u*u+Math.max(0,bounce*(3.1-10.5*bounce)),
+      g.position.set(x+(i-1)*.83*u,R.y-drop-down*u-10.5*u*u+Math.max(0,bounce*(3.1-10.5*bounce)),
         z+u*(2.1+.38*i));
       g.rotation.set((i%2?1:-1)*arc*.49,u*(1-i)*.52,(i-1)*arc*1.09);
       g.scale.setScalar(1-ease(gone?t:0,.91,.5));
@@ -221,6 +232,136 @@ function decking(room,d,R){
       }
       sparks.instanceMatrix.needsUpdate=true;
     }
+  };
+}
+
+// East switchgear. Local X runs along the wall and +Z points towards
+// the aisle. The enclosure takes the place of one bay of rear guard.
+function switchgear(room,R){
+  const g=group(room,R.outer-.12,R.y,R.arm.z);
+  g.rotation.y=-pi/2;g.name='East bus coupler';
+  const frame=group(g),bare=group(g),live=group(g),wreck=group(g);
+  const ivory=0xe0e3cb,teal=0x12838a,copper=0xe48043,alloy=0xb9ced1;
+  const pipe=(p,c,points,r)=>part(p,new T.TubeGeometry(
+    new T.CatmullRomCurve3(points.map(v=>new T.Vector3(...v))),points.length*3,r,8,false),c);
+  const disc=(p,c,x,y,z,r,h)=>{rod(p,c,x,y,z,r,h).rotation.x=pi/2};
+  // Folded gland tray, projecting jambs and a cast instrument hood.
+  shell(frame,ink,0,1.44,.17,3.48,2.87,.34,.09);
+  box(frame,slot,0,1,.34,3,1.85,.04);
+  shell(frame,teal,0,2.37,.54,3.19,.98,.68,.085);
+  shell(frame,ink,0,2.39,.89,2.95,.77,.07,.04);
+  shell(bare,alloy,0,2.89,.5,3.58,.13,.98,.05);
+  for(const s of [-1,1]){
+    shell(frame,ivory,1.6*s,1.44,.5,.23,2.83,.79);
+    box(bare,steel,1.79*s,.59,.16,.18,1.16,.17);
+    for(const y of [.28,1.58,2.62])disc(bare,ink,1.6*s,y,.905,.046,.035);
+    // Weatherproof trunking up into the overhead bus. Clamp both
+    // conduits to the same saddle. Feed the outboard louvred boxes.
+    const run=s<0?6.15:4.55;
+    for(let i=0;i<2;i++){
+      const x=.79+i*.37,h=3.64+i*.32;
+      pipe(bare,i?steel:copper,[[x*s,2.93,.31],[x*s,h-.28,.31],
+        [(x+.09)*s,h-.08,.31],[(x+.31)*s,h,.31],[(run-.34)*s,h,.31],
+        [(run-.1)*s,h-.09,.31],[run*s,h-.33,.31],[run*s,2.83,.31]],.089);
+      rod(bare,ink,x*s,3.03,.31,.132,.18);
+    }
+    for(const u of [1.98,run-1.21]){
+      box(frame,blue,u*s,2.49,.061,.23,4.88,.12);
+      box(bare,alloy,u*s,3.79,.25,.14,.91,.44);
+      for(const h of [3.43,4.15])disc(bare,ink,u*s,h,.48,.044,.03);
+    }
+    shell(frame,blue,run*s,2.26,.24,1.52,1.38,.49,.092);
+    box(frame,slot,run*s,2.23,.495,1.3,1.02,.05);
+    for(let i=0;i<6;i++)box(bare,steel,run*s,1.83+i*.16,.56,1.22,.055,.17).rotation.x=.42;
+    box(frame,teal,run*s,2.87,.49,1.41,.093,.08);
+    // Rim, recessed enamel dial, overload sector and needle.
+    const x=.99*s;
+    disc(bare,steel,x,2.39,.944,.335,.08);
+    disc(frame,slot,x,2.39,.989,.296,.03);
+    disc(frame,ivory,x,2.39,1.009,.262,.022);
+    for(let i=-4;i<=4;i++){
+      const a=i*.49;
+      box(frame,i>2?0xc44824:ink,x+.207*Math.sin(a),2.39+.207*Math.cos(a),1.027,.021,.057,.012).rotation.z=-a;
+    }
+    box(frame,ink,x+.05*s,2.45,1.037,.033,.215,.021).rotation.z=-s*.69;
+    disc(frame,ink,x,2.39,1.04,.045,.026);
+    // Two leaves shear along the breaker catches. The inner edges
+    // concertina into the box, leaving the upper hinge on each side.
+    const leaf=group(live);
+    shell(leaf,ivory,s*.743,.993,.813,1.45,1.74,.125,.041);
+    box(leaf,teal,s*.743,1.64,.885,1.44,.165,.03);
+    for(let i=0;i<4;i++)box(leaf,blue,s*.81,.31+i*.095,.887,.87,.039,.035);
+    shell(leaf,ink,s*.49,1.089,.9,.54,.68,.085);
+    box(leaf,copper,s*.49,1.13,.982,.32,.164,.132).rotation.x=-.33;
+    for(const h of [.46,1.55])rod(bare,steel,1.47*s,h,.881,.063,.31);
+    const pivot=group(wreck,1.465*s,1.55,.86);
+    const bent=group(pivot);
+    // Crimped folds with alternating exposed metal returns.
+    let u=0,v=0;
+    for(const [i,a] of [.24,1.48,2.48,1.35].entries()){
+      const du=.088*Math.cos(a),dv=.088*Math.sin(a);
+      const plate=box(bent,i===2?steel:ivory,-s*(u+du),-.54+.046*i,-v-dv,.181,1.72-.14*i,.075);
+      plate.rotation.y=-s*a;u+=2*du;v+=2*dv;
+    }
+    finish(bent);
+    // The bent bus strap catches the hook behind the torn face.
+    box(wreck,copper,.13*s,.76,.636,.165,.73,.405).rotation.z=s*.13;
+    box(wreck,ink,.146*s,1.088,.63,.209,.128,.42);
+    for(let i=0;i<3;i++){
+      const a=s*(.28+i*.33),b=s*(.1+i*.28);
+      rod(wreck,copper,a,1.35,.472,.054,.77);
+      for(const h of [1.58,1.13])box(wreck,blue,a,h,.455,.21,.144,.19);
+      pipe(wreck,[copper,teal,alloy][i],[[a,1.09,.48],[a,.89,.65],[b,.75,.7],
+        [b+.11*s,.51+.08*i,.83],[b-.12*s,.29+i*.15,.94]],.036);
+    }
+  }
+  for(let i=-2;i<=2;i++){
+    box(frame,steel,.207*i,2.39,.965,.166,.51,.093);
+    box(frame,slot,.207*i,2.37,1.03,.115,.23,.08);
+    box(frame,copper,.207*i,2.45,1.08,.137,.108,.075);
+  }
+  finish(frame,.26,.54);finish(bare,.68,.34);
+  for(const leaf of live.children)finish(leaf,.29,.43);
+  finish(wreck,.47,.47);
+  const lamps=box(g,new T.MeshBasicMaterial({color:0x71ffe5}),0,2.74,.949,1.18,.048,.03);
+  lamps.castShadow=false;
+  // One bounded fan of hot metal and blue-white arc filaments. All
+  // matrices use simulation age so pause, reset and slow frames agree.
+  const spray=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial({toneMapped:false}),48);
+  const stamp=new T.Object3D(),tint=new T.Color();
+  for(let i=0;i<48;i++)spray.setColorAt(i,tint.setHex(i<12?0x68dcff:i%3?0xffda74:0xf6ffff));
+  spray.frustumCulled=false;g.add(spray);
+  return r=>{
+    const j=r.jam,dead=!!j?.stuck||R.coupledOut,t=j?.age??10;
+    live.visible=lamps.visible=!dead;wreck.visible=dead;
+    if(dead)for(let i=0;i<2;i++){
+      const s=2*i-1,p=wreck.children[i];
+      p.rotation.z=s*(.25+.46*Math.sin(t*15+i*.8)*Math.exp(-2.45*t));
+      p.rotation.y=s*(.27+.24*Math.sin(t*20)*Math.exp(-3*t));
+    }
+    const u=r.arc;
+    spray.visible=dead&&u>=0&&u<.44;
+    if(!spray.visible)return;
+    const full=t<.5||j?.pull>0&&j.pull<.6;
+    spray.count=full?48:21;
+    const seed=r.flash*5.2;
+    for(let i=0;i<spray.count;i++){
+      const s=i%2?1:-1,a=seed+2.4*i;
+      if(i<12){
+        const k=Math.floor(i/2);
+        stamp.position.set(s*(.33+.12*k),1.25+.10*k+.055*Math.sin(k*7+Math.floor(u*50)),1.11);
+        stamp.rotation.set(0,0,s*(k%2?1.56:.52));
+        stamp.scale.set(.21,.044,.049).multiplyScalar(Math.max(0,1-u/.17));
+      }else{
+        const vx=Math.cos(a)*(full?6:2),vy=2+Math.sin(a*3)*(full?6:2);
+        const y=1.21+vy*u-10.5*u*u;
+        stamp.position.set(s*.42+vx*u,Math.max(.04,y),1.06+u*(1+i%4));
+        stamp.rotation.set(.18,0,-Math.atan2(vx,vy-21*u));
+        stamp.scale.set(.039,.13+.055*(i%4),.038).multiplyScalar(y<.04?0:1-u/.44);
+      }
+      stamp.updateMatrix();spray.setMatrixAt(i,stamp.matrix);
+    }
+    spray.instanceMatrix.needsUpdate=true;
   };
 }
 
@@ -253,26 +394,315 @@ function button(live,R){
   };
 }
 
+// Works-local half extents of the floor cut, including the two cassettes.
+export const sump={x:1.74,z:3.32};
+
+// The same pressure head after the claw has gone through it. Angles run from
+// station +X towards +Z, so the Crawler stands at about 2.78 and the finale
+// lenses at .9 to 1.9. Each tear: [centre, half width, length, curl radius].
+const tears=[[1.18,.23,.25,.16],[1.62,.25,.4,.17],[2.1,.27,.33,.13],[2.6,.29,.46,.2],
+  [3.1,.24,.28,.12],[3.52,.21,.37,.19],[5.15,.25,.27,.15]];
+// What is left of the clamp ring: seal, bolts and seated glass survive here.
+const whole=[[3.8,4.8],[5.5,2*pi+.9]];
+const grit=n=>{const s=Math.sin(n*127.1+311.7)*43758.5453;return s-Math.floor(s)};
+const span=(a,b,x)=>T.MathUtils.smoothstep(x,a,b);
+function tornAt(a){
+  let length=0,curl=.2,skew=0;
+  for(const [c,w,l,r] of tears){
+    const v=1-Math.abs(a-c)/w,reach=v>0?l*v**.62:0;
+    if(reach>length){length=reach;curl=r;skew=.7*(grit(c*9)-.5)}
+  }
+  const open=Math.max(span(1,1.12,a)*(1-span(3.6,3.74,a)),span(4.86,4.98,a)*(1-span(5.34,5.46,a)));
+  return {length,curl,skew,open,root:.965+.205*open};
+}
+// A closed slab from two matching outlines, wound to face outward.
+function slab(top,bottom,face,side){
+  const n=top.length;
+  for(let i=1;i<n-1;i++){face(top[0],top[i+1],top[i]);face(bottom[0],bottom[i],bottom[i+1])}
+  for(let i=0;i<n;i++){
+    const j=(i+1)%n;
+    side(top[i],top[j],bottom[j]);side(top[i],bottom[j],bottom[i]);
+  }
+}
+function faceted(points,colors){
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(points,3));
+  if(colors)g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  g.computeVertexNormals();return g;
+}
+
+function rupture(lid,port){
+  const torn=group(lid),metal=group(torn);
+  torn.name='Burst coolant vessel';torn.visible=false;
+  const satin=0xc2d2d6,gun=0x465f73,ink=0x101923,N=144,STEPS=6;
+  // One continuous ring of plate. Where it held it lies flat. Where it tore
+  // it is ripped back to the bolt line, rolled up and over, and thins to a
+  // ragged tip. Real thickness keeps every surface single sided.
+  const ribs=[];
+  for(let j=0;j<=N;j++){
+    const a=2*pi*(j%N)/N,c=tornAt(a),top=[],under=[];
+    const length=c.open>.01?Math.max(c.length*(1-.17*grit(j%N)),.016+.034*grit(j%N+50)):.029;
+    const bend=c.open/c.curl;
+    for(let i=0;i<=STEPS;i++){
+      const q=length*i/STEPS,turn=bend*q,thick=.05-.027*c.open*i/STEPS;
+      const r=c.root-(bend>.001?Math.sin(turn)/bend:q),y=-.016+(bend>.001?(1-Math.cos(turn))/bend:0);
+      const at=a+c.skew*c.open*q,co=Math.cos(at),si=Math.sin(at);
+      top.push([r*co,y,r*si]);
+      const s=r-thick*Math.sin(turn);
+      under.push([s*co,y-thick*Math.cos(turn),s*si]);
+    }
+    const ring=(r,y)=>[r*Math.cos(a),y,r*Math.sin(a)];
+    ribs.push({
+      outer:[ring(1.23,-.126),ring(port,-.092),ring(port,-.055),ring(1.225,-.016)],
+      top:[ring(1.225,-.016),...top],
+      tip:[top[STEPS],under[STEPS]],
+      under:[...under.reverse(),ring(1.23,-.126)]
+    });
+  }
+  for(const [key,color] of [['outer',steel],['top',steel],['tip',0xe8f6f8],['under',0x718f9f]]){
+    const points=[],index=[],n=ribs[0][key].length;
+    for(const rib of ribs)for(const p of rib[key])points.push(...p);
+    for(let j=0;j<N;j++)for(let i=0;i<n-1;i++){
+      const a=j*n+i,b=a+n;index.push(a,a+1,b,a+1,b+1,b);
+    }
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.Float32BufferAttribute(points,3));
+    geo.setIndex(index);geo.computeVertexNormals();part(metal,geo,color);
+  }
+  const arc=(c,a,b,profile)=>part(metal,new T.LatheGeometry(
+    profile.map(([r,y])=>new T.Vector2(r,y)),Math.ceil((b-a)*10),pi/2-b,b-a),c);
+  // Dark bore behind the tear, then the lengths of trim and seal that held.
+  arc(0x174a6b,0,2*pi,[[1.21,-.105],[1.105,-.15],[1.06,-.22],[1.06,-.6]]);
+  for(const [a,b] of whole){
+    arc(satin,a,b,[[1.18,-.019],[1.18,-.008],[1.15,-.008],[1.15,-.019]]);
+    arc(ink,a,b,[[.84,-.12],[.936,-.12],[.936,-.054],[.91,-.023],[.84,-.023],[.84,-.12]]);
+  }
+  for(let i=0;i<12;i++){
+    const a=(i+.5)*pi/6,x=1.055*Math.cos(a),z=1.055*Math.sin(a);
+    if(tornAt(a).open>.01)continue;
+    rod(metal,gun,x,-.016,z,.084,.01);
+    part(metal,new T.CylinderGeometry(.064,.064,.012,6),satin,x,-.006,z);
+    part(metal,new T.CylinderGeometry(.032,.032,.003,6),ink,x,0,z);
+  }
+  // One clamp dog still bites. The one facing the Crawler is thrown back
+  // against the plate that lifted it.
+  shell(metal,gun,.882,-.031,0,.431,.058,.24,.027);
+  shell(metal,satin,.864,-.023,0,.387,.046,.168,.019);
+  shell(metal,gun,-1.2,.06,.02,.431,.058,.24,.027).rotation.set(.16,.1,1);
+  shell(metal,satin,-1.217,.07,.02,.387,.046,.168,.019).rotation.set(.16,.1,1);
+  finish(metal,.64,.31);
+
+  // Broken glass stays rooted in the surviving seal. Its broad faces are
+  // clear; the thick fracture edges are bright and share the coolant's draw.
+  const clear=[],cold=[],tints=[],tint=new T.Color(),deep=new T.Color(0x1a78b8),pale=new T.Color(0xd2f4ff);
+  const solid=k=>(...points)=>{
+    for(const p of points){cold.push(...p);tint.copy(deep).lerp(pale,clamp(k,0,1)).toArray(tints,tints.length)}
+  };
+  let n=0;
+  for(const [start,end] of whole)for(let a=start+.03;a<end-.08;n++){
+    const w=.1+.14*grit(n+3),l=.09+.3*grit(n+21)**1.6,lift=.04+.42*grit(n+37)**2,lean=.44*(grit(n+61)-.5);
+    const m=a+w/2,width=.9*w,co=Math.cos(m),si=Math.sin(m),top=[],bottom=[];
+    for(const [s,q] of [[-.45,0],[.45,0],[.4,.38],[lean,1],[-.42,.45]]){
+      const r=.9-q*l,x=r*co-s*width*si,z=r*si+s*width*co,y=-.034+lift*q*l;
+      top.push([x,y,z]);bottom.push([x,y-.068,z]);
+    }
+    slab(top,bottom,(...p)=>{for(const v of p)clear.push(...v)},solid(.86+.14*grit(n)));
+    a+=w*.94;
+  }
+  // Liquid heaves in the open bore, and the same surface freezes as plates.
+  const rings=[0,.17,.34,.52,.7,.88,1.08],M=36;
+  const pool=(i,j)=>{
+    const r=rings[i],a=2*pi*(j%M)/M+(i%2)*.06;
+    return [r*Math.cos(a),-.25+.12*Math.exp(-((r/.34)**2))+(i?.034*Math.sin(3*a+7*r)+.05*(grit(i*71+j%M)-.5):0),r*Math.sin(a)];
+  };
+  for(let i=0;i<rings.length-1;i++)for(let j=0;j<M;j++){
+    const a=pool(i,j),b=pool(i+1,j),c=pool(i,j+1),d=pool(i+1,j+1);
+    const k=.12+.62*grit(i*13+Math.floor(j/3)*7)+.45*Math.exp(-((rings[i]/.4)**2));
+    solid(k)(a,c,b);solid(k+.12)(b,c,d);
+  }
+  const glass=part(torn,faceted(clear),new T.MeshStandardMaterial({color:0xa9edff,metalness:.08,roughness:.14,
+    emissive:0x0b4a68,transparent:true,opacity:.56}));
+  const coolant=part(torn,faceted(cold,tints),new T.MeshStandardMaterial({vertexColors:true,roughness:.3,metalness:.08,emissive:0x2c86b8}));
+  glass.castShadow=coolant.castShadow=false;
+
+  // Twenty-two thrown pieces, every fifth one steel. Closed-form flight, so
+  // any finale time can be drawn directly and the pieces end flat on the deck.
+  const chip=[],outline=[[-.5,-.32],[.55,-.18],[-.08,.5]];
+  slab(outline.map(([x,z])=>[x,.5,z]),outline.map(([x,z])=>[x*1.12,-.5,z*1.12]),
+    (...p)=>chip.push(...p.flat()),(...p)=>chip.push(...p.flat()));
+  const shards=new T.InstancedMesh(faceted(chip),new T.MeshStandardMaterial({roughness:.2,metalness:.14,emissive:0x0a2c3d}),22);
+  shards.name='Coolant vessel shards';shards.frustumCulled=false;shards.castShadow=false;shards.receiveShadow=true;lid.add(shards);
+  const flights=Array.from({length:shards.count},(_,i)=>{
+    // Keep off the supply main on +X and off Joelbot's finale mark at 1.28.
+    const a=1.75+4.1*(i*.61803%1),reach=2.45+1.35*grit(i+9),x=reach*Math.cos(a),z=reach*Math.sin(a);
+    const metal=i%5===4,w=(metal?.19:.12)+.13*grit(i+70),thick=metal?.034:.05;
+    const rest=(Math.abs(x)<1.74&&Math.abs(z)<3.32?.034:.004)+thick/2,up=3.4+3.2*grit(i+31);
+    shards.setColorAt(i,tint.setHex(metal?0x9fb4bd:i%3?0xc9f6ff:0x86dcf5));
+    return {a,x,z,w,thick,rest,up,land:(up+Math.sqrt(up*up+22*(.05-rest)))/11,
+      yaw:6.28*grit(i+5),spin:(7+9*grit(i+17))*(i%2?1:-1),axis:new T.Vector3(Math.cos(i*2.4),0,Math.sin(i*2.4))};
+  });
+  const dummy=new T.Object3D(),twist=new T.Quaternion(),upright=new T.Vector3(0,1,0);
+  // Link the instanced program on an empty draw, well before the strike.
+  let warm=false,posed=-1;
+  shards.count=0;shards.onAfterRender=()=>{warm=true};
+  return (burst,age)=>{
+    torn.visible=burst;
+    shards.visible=burst||!warm;shards.count=burst?flights.length:0;
+    if(!burst){posed=-1;return}
+    // The plate is flung open in a tenth of a second and rings once.
+    metal.scale.y=age>=.26?1:.3+.7*span(0,.1,age)+.17*Math.sin(pi*clamp((age-.06)/.2,0,1));
+    const set=span(.5,3.4,age);
+    coolant.material.emissiveIntensity=.5-.38*set;
+    coolant.material.roughness=.3+.26*set;
+    metal.children[0].material.roughness=.31+.2*set;
+    const t=clamp(age,0,2);
+    if(t===posed)return;
+    posed=t;
+    flights.forEach((f,i)=>{
+      const u=Math.min(1,t/f.land),hop=clamp((t-f.land)/.2,0,1),fly=Math.min(t,f.land);
+      dummy.position.set(T.MathUtils.lerp(.45*Math.cos(f.a),f.x,u),
+        u<1?.05+f.up*fly-5.5*fly*fly:f.rest+.24*hop*(1-hop),T.MathUtils.lerp(.45*Math.sin(f.a),f.z,u));
+      dummy.quaternion.setFromAxisAngle(f.axis,f.spin*(f.land-fly)).multiply(twist.setFromAxisAngle(upright,f.yaw));
+      dummy.scale.set(f.w,f.thick,f.w).multiplyScalar(Math.min(1,.2+t/.06));
+      dummy.updateMatrix();shards.setMatrixAt(i,dummy.matrix);
+    });
+    shards.instanceMatrix.needsUpdate=true;
+  };
+}
+
 function shutter(live,f,z){
   const station=group(live,f.pipeZ,20,z-f.pipeX);
   station.name='Coolant shutter';
+  const frame=group(station),well=group(station),lid=group(station);
+  const lift=group(station);
+  const satin=0xc2d2d6,gun=0x465f73,black=0x101923;
+  const lathe=(parent,c,profile)=>part(parent,new T.LatheGeometry(
+    profile.map(([r,y])=>new T.Vector2(r,y)),64),c);
+  const hex=(g,c,x,y,z,r,h)=>part(g,new T.CylinderGeometry(r,r,h,6),c,x,y,z);
+  // Continuous box liner, recessed track beds and raised wear strips.
+  box(well,slot,0,-.99,0,3.48,.1,6.64);
+  for(const s of [-1,1]){
+    box(well,ink,s*1.69,-.47,0,.1,.94,6.64);
+    box(well,ink,0,-.47,s*3.28,3.28,.94,.08);
+    box(well,blue,0,-.61,s*2.42,3.28,.66,1.64);
+    // The centre rails lower with the shoes to meet the pocket tracks.
+    box(lift,gun,0,-.016,s*1.571,3.02,.306,.012);
+    box(lift,gun,s*1.55,.062,0,.098,.098,3.15);
+    for(const t of [-1.21,-.38,.38,1.21]){
+      rod(lift,steel,s*1.55,-.25,t,.044,.526);
+      const jack=lathe(frame,blue,[[.081,-.94],[.081,-.45],[.074,-.435],[.05,-.435],[.05,-.94]]);
+      jack.position.set(s*1.55,0,t);
+    }
+    box(lift,satin,s*1.53,.125,0,.055,.026,3.15);
+    for(const end of [-1,1]){
+      box(frame,gun,s*1.57,-.266,end*2.41,.14,.028,1.66);
+      box(frame,satin,s*1.53,-.239,end*2.41,.055,.026,1.66);
+    }
+    shell(frame,steel,s*1.67,-.014,0,.14,.084,6.64,.019);
+    // Inspection slots expose the travelling steel inside each pocket.
+    for(const side of [-1,1]){
+      shell(frame,gun,side*1.25,-.01,s*2.45,.7,.066,1.66,.021);
+      shell(frame,steel,side*1.25,-.007,s*2.46,.59,.07,1.42,.025);
+    }
+    shell(frame,steel,0,-.01,s*2.45,1.54,.066,1.66,.021);
+    for(const end of [1.67,3.23]){
+      shell(frame,satin,0,-.006,s*end,1.86,.072,.13,.017);
+      for(const x of [-1.49,-.65,.65,1.49])hex(frame,ink,x,.028,s*end,.043,.016);
+    }
+    for(const x of [-.835,.835])
+      for(const t of [1.94,2.28,2.62,2.96])box(frame,gun,x,-.012,s*t,.14,.052,.045);
+  }
+  // Fitted end face of the supply main at the east edge of the cut.
+  rod(frame,gun,1.765,-.31,0,.46,.05).rotation.z=pi/2;
+  finish(frame,.59,.38);
+  finish(lift,.55,.33);
+  // Stationary pressure vessel and branch returns below the sliding head.
+  lathe(well,0x12678e,[[1.14,-.94],[1.31,-.8],[1.31,-.53],[1.26,-.47],[1.12,-.47]]);
+  for(const s of [-1,1]){
+    rod(well,steel,s*1.39,-.638,0,.158,.5).rotation.z=pi/2;
+    rod(well,blue,s*1.39,-.638,0,.218,.095).rotation.z=pi/2;
+    for(const q of [-1,1]){
+      const x=s*1.18,t=q*1.18;
+      const curve=new T.QuadraticBezierCurve3(new T.Vector3(.75*x,-.54,.75*t),
+        new T.Vector3(x,-.54,t),new T.Vector3(x,-.39,t));
+      part(well,new T.TubeGeometry(curve,8,.092,10,false),steel);
+      rod(well,gun,x,-.375,t,.174,.074);
+      hex(well,satin,x,-.317,t,.119,.061);
+      hex(well,paint,x,-.272,t,.067,.036);
+    }
+  }
+  finish(well,.31,.52);
+
+  // The blue barrel telescopes inside the vessel. Its turned shoulder,
+  // compressed seal and bolted retainer seat the load-bearing sight glass.
+  const barrel=group(lid),seal=group(lid),crown=group(lid);
+  lathe(barrel,0x1274ae,[[1.11,-.62],[1.11,-.21],[1.17,-.14],[1.22,-.12]]);
+  finish(barrel,.36,.27);
+  lathe(seal,black,[[.84,-.12],[.936,-.12],[.936,-.054],[.91,-.023],[.84,-.023],[.84,-.12]]);
+  lathe(seal,black,[[1.11,-.18],[1.168,-.18],[1.168,-.145],[1.11,-.145]]);
+  finish(seal,.02,.8);
+  lathe(crown,steel,[[.93,-.126],[1.23,-.126],[f.port,-.092],[f.port,-.055],[1.225,-.016],
+    [.97,-.016],[.936,-.048],[.936,-.126]]);
+  lathe(crown,satin,[[1.18,-.019],[1.18,-.008],[1.15,-.008],[1.15,-.019]]);
+  for(let i=0;i<12;i++){
+    const a=(i+.5)*pi/6,x=1.055*Math.cos(a),t=1.055*Math.sin(a);
+    rod(crown,gun,x,-.016,t,.084,.01);
+    hex(crown,satin,x,-.006,t,.064,.012);
+    hex(crown,ink,x,0,t,.032,.003);
+  }
+  // Opposing clamp dogs bed into the rim of the inspection glass.
+  for(const s of [-1,1]){
+    shell(crown,gun,s*.882,-.031,0,.431,.058,.24,.027);
+    shell(crown,satin,s*.864,-.023,0,.387,.046,.168,.019);
+    hex(crown,ink,s*1.006,0,0,.046,.003);
+  }
+  finish(crown,.64,.31);
+  const lens=lathe(lid,paint,[[.001,-.12],[.853,-.12],[.853,-.04],[.81,-.012],[.66,0],[0,0]]);
+  lens.material=new T.MeshStandardMaterial({color:0x63e5ff,metalness:.21,roughness:.2,
+    emissive:0x076da2,transparent:true,opacity:.41});
+  lens.castShadow=false;
+  const fluid=lathe(lid,blue,[[.849,-.13],[.849,-.054],[.74,-.042],[.51,-.033],[.24,-.03],[0,-.03]]);
+  const colors=[],pos=fluid.geometry.attributes.position;
+  const deep=new T.Color(0x0065cd),frost=new T.Color(0xbaffff),tint=new T.Color();
+  for(let i=0;i<pos.count;i++){
+    const x=pos.getX(i),t=pos.getZ(i),r=Math.hypot(x,t);
+    const k=clamp((r-.47)*2.45+.16*Math.sin(9*x+4*t)*Math.cos(7*t),0,1);
+    tint.copy(deep).lerp(frost,k).toArray(colors,3*i);
+  }
+  fluid.geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  fluid.material=new T.MeshStandardMaterial({vertexColors:true,roughness:.34,metalness:.13,emissive:0x006bd6});
+  fluid.castShadow=false;
+  const burstOpen=rupture(lid,f.port);
+
   const leaves=[-1,1].map(s=>{
     const g=group(station);
-    box(g,ink,s*.78,.187,0,1.56,.134,3.14);
-    for(let k=0;k<10;k++)box(g,steel,s*.8,.269,k*.306-1.38,1.46,.046,.15);
-    for(const v of [-1,1])box(g,blue,s*.78,.265,v*1.52,1.56,.09,.12);
-    box(g,edge,s*.095,.275,0,.18,.066,3.14);
-    for(let j=-4;j<=4;j++)box(g,ink,s*.095,.311,j*.33,.2,.017,.145).rotation.y=s*.39;
-    finish(g,.64,.39);
+    g.name='Coolant leaf '+s;
+    shell(g,ink,0,.21,s*.787,3.12,.104,1.55,.027);
+    shell(g,steel,0,.266,s*.787,3.06,.084,1.49,.041);
+    shell(g,gun,0,.278,s*.115,2.97,.063,.128,.024);
+    for(const x of [-1,1]){
+      shell(g,blue,x*1.384,.28,s*.832,.192,.058,1.23,.021);
+      for(const t of [.339,1.323])hex(g,satin,x*1.384,.303,s*t,.052,.014);
+      for(const t of [.32,1.25])box(g,black,x*1.525,.149,s*t,.066,.022,.32);
+    }
+    for(const t of [.43,.79,1.15]){
+      shell(g,gun,0,.304,s*t,2.24,.012,.078,.006);
+      box(g,satin,0,.308,s*(t+.047),2.13,.004,.012);
+    }
+    finish(g,.57,.4);
     return g;
   });
-  return u=>{
-    station.visible=u<1;
-    for(let i=0;i<2;i++){
-      const g=leaves[i];
-      g.position.x=(2*i-1)*1.69*u;
-      g.position.y=-.36*T.MathUtils.smoothstep(u,.64,1);
-    }
+  return (u,burst,time,age)=>{
+    // Unseat vertically before entering the slots. Wait for the trailing
+    // edges to clear the full flange before raising the pressure head.
+    const drop=T.MathUtils.smoothstep(u,0,.23),travel=T.MathUtils.smoothstep(u,.23,.83);
+    lift.position.y=-.364*drop;
+    for(let i=0;i<2;i++)leaves[i].position.set(0,lift.position.y,(2*i-1)*1.65*travel);
+    lid.position.y=-.272*(1-T.MathUtils.smoothstep(u,.79,1));
+    fluid.material.emissiveIntensity=.69+.15*Math.sin(4*time);
+    // The claw's contact tick swaps the whole sealed head for the torn one.
+    seal.visible=crown.visible=lens.visible=fluid.visible=!burst;
+    burstOpen(burst,age);
   };
 }
 
@@ -321,11 +751,11 @@ export function crawlerGallery(live,d){
   const w=d.works,b=w.breach,a=w.chase.arena,R=w.arena413.route;
   const room=group(live);room.name='Crawler service gallery';
   access(room,d,R);
-  const steelwork=decking(room,d,R);
+  const steelwork=decking(room,d,R),bus=switchgear(room,R);
   const pressure=consoles(room,w),press=button(room,R),slide=shutter(room,a.st.end,b.finale.ZC);
   const cues=warnings(room,R,b.finale.ZC);
   return time=>{
-    steelwork(a.rail);pressure(time);press(a,b,time);slide(a.rail.grate);cues(a);
+    bus(a.rail);steelwork(a.rail);pressure(time);press(a,b,time);slide(a.rail.grate,a.st.state==='freeze'||b.frozen,time,a.st.state==='freeze'?a.st.end.time:10);cues(a);
   };
 }
 
@@ -359,6 +789,17 @@ export function galleryCamera(camera,d,p,a){
     aim.y+=(p.y+.72-aim.y)*fall;
   }
   let fov=68-8*room-3.5*approach;
+  // With the turn complete, look slightly along the pinned tool. Keep
+  // both ends of the jump in frame through the first backward wrench.
+  if(r.busView&&a.state!=='unlock'){
+    const dz=p.z-oz-R.arm.z,focus=ease(s,R.south+2.5,2.8)*ease(r.busView,0,1)*(1-ease(dz,4.6,2.7));
+    aim.z+=(-.43*dz-lead)*focus;
+    aim.y+=.73*focus;
+    eye.x+=1.52*focus;
+    eye.y+=.39*focus;
+    eye.z=aim.z+distance*tx-2.25*focus;
+    fov-=4.6*focus;
+  }
   if(t>0){
     // Three authored beats between the side view and the follow boom.
     if(t>=.34&&t<1.24){

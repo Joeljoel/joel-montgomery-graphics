@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
-import {parkAsset} from './park-assets.js?v=0.1630.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1731.0-dev';
 
 // One draw for all three readouts. The two inner lamps straddle the E prompt.
 function statusLamps(room,centers,w){
@@ -14,9 +14,9 @@ function statusLamps(room,centers,w){
   }
   band(new T.RingGeometry(.193,.218,32),0x091520);
   band(new T.RingGeometry(.17,.193,32),0x829ba9);
-  band(new T.RingGeometry(.143,.17,32),0x480c19,0x05412f);
-  band(new T.CircleGeometry(.143,32),0xff2736,0x26ff80);
-  band(new T.CircleGeometry(.032,12).translate(-.051,.064,.002),0xffcbc0,0xd5fff2);
+  band(new T.RingGeometry(.143,.17,32),0x48331a,0x05412f);
+  band(new T.CircleGeometry(.143,32),0xe7ac51,0x26ff80);
+  band(new T.CircleGeometry(.032,12).translate(-.051,.064,.002),0xffebbc,0xd5fff2);
   const geo=mergeGeometries(parts);
   parts.forEach(g=>g.dispose());
   const rgb=new T.Float32BufferAttribute(off,3);
@@ -40,7 +40,7 @@ function statusLamps(room,centers,w){
     rgb.array.set(online?on:off);
     rgb.needsUpdate=true;
   }
-  mount(22.71+.10*Math.sin(.14),-5.01+.10*Math.cos(.14),-.14);
+  mount(22.71+.10*Math.sin(.14),w.consoleBay.z-5.01+.10*Math.cos(.14),-.14);
   update();
   return {mount,update};
 }
@@ -48,7 +48,8 @@ function statusLamps(room,centers,w){
 // The desk stays live through both procedural and GLB wall installations.
 export function cabinetArt(room,fallback,d,finish){
   const desk=operatorDesk(room,d,finish);
-  const centers=[66.72,69.29,71.86],status=statusLamps(room,centers,d.works);
+  const {x:cx,z:cz}=d.works.consoleBay;
+  const centers=[cx-2.57,cx,cx+2.57],status=statusLamps(room,centers,d.works);
   const crownLight=[],pointers=[],lamps=new Map();
   let power=-1,ready=false;
   parkAsset('ControlKit',kit=>{
@@ -94,14 +95,14 @@ export function cabinetArt(room,fallback,d,finish){
     // This one existing light intersects the glass bend. Keep it last so
     // the onboard cutaway can omit just this instance from each finish.
     trays.push([140,29.7,-9]);
-    module('Station',centers.map(x=>[x,20.96,-5.05]));
-    module('Pointer',centers.map(x=>[x,24.5,-4.609]));
+    module('Station',centers.map(x=>[x,20.96,cz-5.05]));
+    module('Pointer',centers.map(x=>[x,24.5,cz-4.609]));
     module('Batten',trays);
-    module('Breaker',[[55,23.47,-10.22,Math.PI/2],[71.34,23.47,-6.5,Math.PI]]);
-    module('Sconce',[[65.47,26.19,-5.2],[73.16,26.19,-5.2],[55,25.35,-16.9625,Math.PI/2],[67.425,25.35,-6.5,Math.PI]]);
+    module('Breaker',[[55,23.47,-10.22,Math.PI/2],[66.64,23.47,-22]]);
+    module('Sconce',[[cx-3.82,26.19,cz-5.2],[cx+3.87,26.19,cz-5.2],[55,25.35,-16.9625,Math.PI/2],[70.77,25.35,-22]]);
     finish?.(staticParts);room.add(staticParts);
     // Centre on the raked Station glass, just proud of its front face.
-    status.mount(20.96+1.852,-5.05+.486,-.33);
+    status.mount(20.96+1.852,cz-5.05+.486,-.33);
     fallback.visible=false;
     ready=true;
   },'0.293.0-dev');
@@ -112,7 +113,7 @@ export function cabinetArt(room,fallback,d,finish){
     if(!ready||power===value)return;
     power=value;
     for(const mesh of pointers){
-      for(let i=0;i<3;i++)mesh.setMatrixAt(i,local.makeRotationZ(2.18-power*(2.16+.34*i)).setPosition(66.72+2.57*i,24.5,-4.609));
+      for(let i=0;i<3;i++)mesh.setMatrixAt(i,local.makeRotationZ(2.18-power*(2.16+.34*i)).setPosition(centers[i],24.5,cz-4.609));
       mesh.instanceMatrix.needsUpdate=true;
     }
     lamps.get('Diffuser').emissiveIntensity=.23+.83*power;
@@ -125,7 +126,7 @@ export function cabinetArt(room,fallback,d,finish){
 function operatorDesk(room,d,finish){
   const w=d.works,root=new T.Group();
   root.name='Operator hardware';
-  root.position.set(w.button.x-d.origin-w.site.dx,w.button.y,0);
+  root.position.set(w.consoleBay.x,w.button.y,w.consoleBay.z);
   const ink=0x14293b,rubber=0x101921,enamel=0x269699,edge=0x6dd1c7,
     dark=0x155569,sea=0x237986,steel=0xb4c8cc,ivory=0xffedc2,brass=0xf5ae35;
   const metal=[.74,.28],paint=[.12,.34],plastic=[.03,.48];
@@ -164,10 +165,10 @@ function operatorDesk(room,d,finish){
     put(b,g,c,frame(f,0,0,0,Math.PI/2),1,1,1,mr);g.dispose();
   }
   // Folded end profile with a small return on both cut edges.
-  function shell(x,width,outline,c,bevel){
+  function shell(x,width,outline,c,bevel,parent=null){
     const shape=new T.Shape(outline.map(([z,y])=>new T.Vector2(-z,y)));
     const g=new T.ExtrudeGeometry(shape,{depth:width-2*bevel,bevelSize:bevel,bevelThickness:bevel,bevelSegments:2});
-    put(body,g,c,frame(null,x-width/2+bevel,0,0,0,Math.PI/2));g.dispose();
+    put(body,g,c,frame(parent,x-width/2+bevel,0,0,0,Math.PI/2));g.dispose();
   }
   const slope=-Math.atan2(1,.36),deck=frame(null,0,1.27,-1.76,slope);
   // Recessed toe rail, deep blue shadow line, overhanging rolled lip.
@@ -215,14 +216,15 @@ function operatorDesk(room,d,finish){
   box(null,ink,0,.103,-1.79,1.89,.18,.81);
   const pitch=.3,capDepth=.69;
   const pivotY=w.button.height-capDepth*Math.sin(pitch);
-  const pivotZ=w.button.z-w.site.dz-capDepth*Math.cos(pitch);
+  const pivotZ=w.button.z-w.site.dz-root.position.z-capDepth*Math.cos(pitch);
   const chin=frame(null,0,pivotY,pivotZ,-pitch);
   box(chin,dark,0,0,0,1.94,1.58,.075);
   box(chin,ink,0,0,.048,1.84,1.53,.05);
   for(const x of [-.815,.815])for(const y of [-.66,.66])disc(chin,steel,x,y,.079,.048,.035,6);
   // Machined safety collar, dark socket, exposed plunger and rolled red cap.
-  disc(chin,steel,0,0,.086,.8,.046,40);
-  turn(chin,brass,[[.79,.105],[.775,.14],[.745,.153],[.59,.153],[.575,.13]],40);
+  disc(chin,steel,0,0,.086,.88,.046,40);
+  turn(chin,brass,[[.87,.105],[.84,.14],[.80,.153],[.59,.153],[.575,.13]],40);
+  turn(chin,0xffda71,[[.825,.15],[.795,.16],[.75,.16]],40,lens);
   disc(chin,rubber,0,0,.13,.588,.076,36);
   disc(chin,steel,0,0,.203,.38,.12,32);
   turn(null,0xb00c1a,[[.31,.19],[.325,.315],[.59,.338],[.644,.38]],40,cap,plastic);
@@ -245,7 +247,9 @@ function operatorDesk(room,d,finish){
   for(let i=0;i<4;i++)box(bridge,ink,0,2.31+i*.096,.034,1.45,.059,.023);
 
   function dial(x,y,a){
-    const f=frame(deck,x,y,.056);
+    dialOn(frame(deck,x,y,.056),a);
+  }
+  function dialOn(f,a){
     disc(f,ink,0,0,.03,.384,.086,24);
     disc(f,steel,0,0,.082,.35,.05,24);
     disc(f,ivory,0,0,.113,.3,.029,24);
@@ -257,7 +261,10 @@ function operatorDesk(room,d,finish){
     disc(f,brass,0,0,.155,.055,.03);
   }
   function selector(x,y,a){
-    const f=frame(deck,x,y,.06,0,0,a);
+    selectorOn(frame(deck,x,y,.06),a);
+  }
+  function selectorOn(parent,a){
+    const f=frame(parent,0,0,0,0,0,a);
     disc(f,steel,0,0,.025,.218,.07,16);
     disc(f,rubber,0,0,.104,.188,.137,16);
     box(f,ink,0,0,.189,.126,.334,.094);
@@ -304,7 +311,115 @@ function operatorDesk(room,d,finish){
       }
     }
   }
-  cube.dispose();for(const g of discs.values())g.dispose();
+  // Low dual operator island. The folded carcass, screens and both pump
+  // banks share the existing counter and pilot buffers.
+  const X=w.monitor.x-d.origin-w.site.dx-root.position.x;
+  const Z=w.monitor.z-w.site.dz-root.position.z;
+  const island=frame(null,X,0,Z);
+  box(island,ink,0,.12,0,6,.22,2.18);
+  shell(X,6.22,[[Z-1.18,.18],[Z+1.18,.18],[Z+.97,.89],[Z+1.2,1.09],[Z-1.18,1.09]],dark,.055);
+  shell(X,6.4,[[Z-1.24,1.04],[Z+1.24,1.04],[Z+1.24,1.15],[Z-1.24,1.15]],enamel,.055);
+  box(island,steel,0,1.09,1.3,6.22,.045,.02);
+  for(const side of [-1,1]){
+    const x=side*1.56;
+    shell(X+x,3.05,[[Z-1.06,1.23],[Z-.47,1.23],[Z-.36,2.39],[Z-.48,2.52],[Z-.96,2.52]],ink,.065);
+    const screen=frame(island,x,1.89,-.335,.095);
+    box(screen,sea,0,0,0,2.89,1.16,.066);
+    box(screen,0x072c40,0,0,.035,2.73,1.02,.031,0,lens);
+    // Supply and return buses on each three-pump circuit.
+    for(const y of [-.29,.29])box(screen,0x53a4b9,0,y,.055,2.42,.04,.02,0,lens);
+    const keys=frame(island,x,1.22,.42,-Math.PI/2);
+    box(keys,ink,0,0,0,2.82,1.03,.055);
+    box(keys,sea,0,0,.03,2.73,.94,.025);
+    for(let k=0;k<3;k++){
+      const u=(k-1)*.86;
+      box(screen,0x53a4b9,u,0,.06,.04,.57,.018,0,lens);
+      disc(screen,steel,u,0,.08,.21,.035,16);
+      disc(screen,ink,u,0,.103,.178,.024,16);
+      const start=lens.colors.length;
+      disc(screen,ivory,u,0,.122,.123,.02,16,lens);
+      pilots.push([start,lens.colors.length]);
+      box(keys,ink,u,0,.05,.105,.72,.03);
+      box(keys,steel,u,.17*Math.sin(k*2+side),.098,.42,.17,.086);
+    }
+    // Recessed ventilation and a return lead on the aisle side.
+    const back=frame(island,x,1.85,-1.07,-.077,Math.PI);
+    box(back,dark,0,0,0,2.75,.98,.08);
+    for(let j=-2;j<=2;j++)box(back,rubber,0,.125*j,.04,1.58,.054,.035);
+    disc(back,steel,side*1.09,-.1,.048,.126,.048,12);
+    const curve=new T.CatmullRomCurve3([new T.Vector3(0,0,0),new T.Vector3(0,0,.078),
+      new T.Vector3(.11*side,-.18,.11),new T.Vector3(.11*side,-.56,.07)]);
+    const lead=new T.TubeGeometry(curve,9,.052,7,false);
+    put(body,lead,ink,frame(back,side*1.09,-.1,.058),1,1,1,plastic);lead.dispose();
+  }
+  // Observation desks. Reuse the counter's two indexed streams, including
+  // the alloy finish attributes. Only the phosphor changes on power edges.
+  const traces=[],pixel=new T.PlaneGeometry();
+  function signal(panel,x,y,width,height,color){
+    const start=lens.colors.length;
+    put(lens,pixel,color,frame(panel,x,y,.032),width,height);
+    traces.push([start,lens.colors.length,color]);
+  }
+  for(const c of w.consoles){
+    const f=frame(null,c.x-root.position.x,0,c.z-root.position.z,0,c.yaw);
+    const width=c.width;
+    box(f,rubber,0,.084,0,width-.22,.15,1.14);
+    box(f,dark,0,.253,-.035,width-.1,.25,1.2);
+    shell(0,width,[[-.67,.354],[.63,.354],[.67,.39],[.67,.412],[-.67,.412]],enamel,.029,f);
+    box(f,steel,0,.39,.696,width-.12,.024,.008);
+    // Rolled cowl, with a taller annunciator bank at the solid walls.
+    shell(0,width,[[-.67,.43],[-.13,.43],[-.28,.86],[-.34,.91],[-.67,.91]],ink,.029,f);
+    if(c.high){
+      shell(0,width,[[-.67,.89],[-.37,.89],[-.43,1.49],[-.51,1.55],[-.67,1.55]],sea,.029,f);
+      box(f,steel,0,1.528,-.436,width-.17,.028,.035);
+    }
+    for(let i=0;i<c.bays;i++){
+      const u=(i-(c.bays-1)/2)*2.56,bank=frame(f,u,0,0);
+      box(bank,sea,0,.245,.574,2.46,.19,.03);
+      for(let j=-3;j<=3;j++)box(bank,ink,j*.13,.24,.593,.068,.112,.012);
+      const face=frame(bank,0,.676,-.174,-.336);
+      box(face,steel,0,0,0,2.45,.411,.035);
+      box(face,0x092639,0,0,.019,2.39,.363,.016,0,lens);
+      // Level columns with limit ticks or the rolling discharge trace.
+      const bars=(c.job==='level'||c.job==='reserve')!==!!i;
+      for(let j=0;j<13;j++){
+        const x=(j-6)*.126,v=.085*Math.sin(j*.68+i)+.023*Math.cos(j*1.7);
+        signal(face,x-.23,bars?v/2:v,.094,bars?.162+v:.049,bars?0x54d5de:0x81eabc);
+      }
+      for(let j=0;j<3;j++)signal(face,.87,.096-j*.096,.34-j*.065,.045,j?ivory:brass);
+      const keys=frame(bank,0,.444,.274,-Math.PI/2);
+      box(keys,ink,0,0,0,2.37,.68,.024);
+      for(const side of [-1,1]){
+        // Two flush hand pads under the gloves. Keep raised selectors
+        // outside the sweep of the arms and inside the front lip.
+        box(keys,sea,side*.3,-.28,.032,.42,.242,.042);
+        box(keys,edge,side*.3,-.22,.054,.38,.019,.004);
+        for(let j=0;j<3;j++){
+          box(keys,steel,side*(.155+.147*j),-.012,.022,.121,.111,.028);
+          box(keys,j===2?brass:enamel,side*(.155+.147*j),.15,.022,.121,.111,.028);
+        }
+        const knob=frame(keys,side*.89,0,.012);
+        knob.scale(new T.Vector3(.59,.59,.32));
+        selectorOn(knob,side*(.42+i*.53));
+      }
+      if(c.high){
+        const rack=frame(bank,0,1.22,-.365,-.1);
+        box(rack,dark,0,0,0,2.45,.545,.06);
+        for(const side of [-1,1]){
+          const meter=frame(rack,side*.79,0,.03);
+          meter.scale(new T.Vector3(.63,.63,.63));
+          dialOn(meter,side*(i?.75:.37));
+        }
+        box(rack,ink,0,0,.036,.93,.415,.032);
+        for(let j=-2;j<=2;j++){
+          disc(rack,steel,j*.165,.076,.06,.073,.021,10);
+          disc(rack,j===2?brass:edge,j*.165,.076,.076,.052,.014,10);
+          box(rack,sea,j*.165,-.091,.066,.122,.084,.034);
+        }
+      }
+    }
+  }
+  pixel.dispose();cube.dispose();for(const g of discs.values())g.dispose();
   function mesh(name,b,m){
     const g=new T.BufferGeometry().setIndex(b.indices);
     g.setAttribute('position',new T.Float32BufferAttribute(b.positions,3));
@@ -335,14 +450,21 @@ function operatorDesk(room,d,finish){
       ? .18*T.MathUtils.smoothstep(t,0,.068)+.045*Math.sin(Math.min(Math.PI,19*t))
       : .053*Math.sin(Math.PI*Math.min(1,(.46-denied)/.17));
     button.position.set(0,pivotY-stroke*Math.sin(pitch),pivotZ-stroke*Math.cos(pitch));
-    button.material.emissiveIntensity=w.online ? .12 : denied ? .16 : w.cleared&&d.turbineOn ? .85 : .33;
-    let mask=0;
+    button.material.emissiveIntensity=w.online ? .12 : denied ? .16 : w.cleared&&d.turbineOn ? 1.28 : .55;
+    // Six two-bit channels plus one independent master contact.
+    let mask=w.online?0x1000:0;
+    if(last<0||((last^mask)&0x1000)){
+      for(const [start,end,color] of traces){
+        tint.set(w.online?color:0x1c4050);
+        for(let j=start;j<end;j+=3)rgb.setXYZ(j/3,tint.r,tint.g,tint.b);
+      }
+    }
     for(let i=0;i<6;i++)mask|=(w.units[i].running?2:w.units[i].connected?1:0)<<(2*i);
     if(last===mask)return;
     last=mask;
     for(let i=0;i<6;i++){
       tint.set(pilotColors[(mask>>(2*i))&3]);
-      for(let j=pilots[i][0];j<pilots[i][1];j+=3)rgb.setXYZ(j/3,tint.r,tint.g,tint.b);
+      for(const k of [i,i+6])for(let j=pilots[k][0];j<pilots[k][1];j+=3)rgb.setXYZ(j/3,tint.r,tint.g,tint.b);
     }
     rgb.needsUpdate=true;
   };

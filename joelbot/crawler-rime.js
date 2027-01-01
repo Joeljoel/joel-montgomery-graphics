@@ -1,7 +1,7 @@
 // Hoar frost for the Crawler's coolant finale. Presentation only.
 // Every part carries its own resting coordinates and a distance along the
-// body, so cracks and grains stay on the metal while the arm swings and the
-// front climbs the limb itself instead of a height in the room.
+// body, so cracks and grains stay on the metal while the arm swings. The front
+// opens where the coolant strikes the chest and runs out along each limb.
 import * as T from './vendor/three.module.min.js';
 
 export const FRONT=9;               // front value once the last claw has set
@@ -89,17 +89,27 @@ export function rimeMap(){
 // arrival = path.xyz . local position + path.w, in front units.
 // The boom and forearm meshes are one unit long, so they use a fixed nominal
 // length. Local +Y (or -Y where negative) always points the way frost grows.
-// The left arm freezes from shoulder to claw. The right claw broke the port,
-// so it is wet first and freezes from its tips back to the shoulder.
-const body=(y=0)=>({size:[1,1,1],path:[-.05,1,-.06,y]});
+// Both arms freeze from shoulder to claw, the nearer right one slightly ahead.
+// The body has no single axis: hit = the strike point in the part's own
+// metres and front units per metre away from it, measured at every pixel.
+export const CHEST=[.41,2.58,2.5];
+const SPREAD=.8;
+const body=(y=0,z=0)=>({size:[1,1,1],path:[0,0,0,0],hit:[CHEST[0],CHEST[1]-y,CHEST[2]-z,SPREAD]});
+const legs={Knee:3.2,Boot:3.9};
 const limbs=[
   {Boom:[3.7,1.75,2.75],Elbow:[1,.25,4.65],Piston:[2.9,1.3,4.75],Cuff:[2.9,1.3,4.7],Wrist:[-1,-.35,6.2],Jaw:[-1,-.66,6.42]},
-  {Boom:[-3.7,-1.1,4.15],Elbow:[-1,-.2,3.05],Piston:[-2.9,-1.5,2.85],Cuff:[-2.9,-1.5,2.8],Wrist:[1,.35,1.2],Jaw:[1,.5,1.02]}
+  {Boom:[3.7,1.75,2.4],Elbow:[1,.25,4.3],Piston:[2.9,1.3,4.4],Cuff:[2.9,1.3,4.35],Wrist:[-1,-.35,5.85],Jaw:[-1,-.66,6.07]}
 ];
 export function rimePlan(name,arm){
   const jaw=/^(Hook|Inner|Hazard)$/.test(name),limb=arm>=0&&limbs[arm][jaw?'Jaw':name];
   if(limb)return {size:[1,limb[0],1],path:[0,limb[1],0,limb[2]]};
-  return body(name==='Revolving head'?3.46:0);
+  if(legs[name])return {size:[1,1,1],path:[0,-.5,0,legs[name]]};
+  return name==='Revolving head'?body(3.46,1.25):body();
+}
+// When the front reaches a local point. The shader evaluates the same sum.
+export function rimeArrival({size,path,hit},x,y,z){
+  const far=hit?Math.hypot(x*size[0]-hit[0],y*size[1]-hit[1],z*size[2]-hit[2])*hit[3]:0;
+  return x*path[0]+y*path[1]+z*path[2]+path[3]+far;
 }
 const order='Hull,Castings,Boiler,Pipework,Lamps,Revolving head,Knee,Boot,Boom,Elbow,Piston,Cuff,Wrist,Hook,Inner,Hazard'.split(',');
 
@@ -116,7 +126,7 @@ export const rimeVertex=[
 rimeAt=position*rimeSize+rimeShift;
 rimeOn=vec4(normal/rimeSize,dot(vec4(position,1.),rimePath));`];
 export const rimeFragment={
-pars:`varying vec3 rimeAt;varying vec4 rimeOn;uniform float front;uniform sampler2D rimeMap;
+pars:`varying vec3 rimeAt;varying vec4 rimeOn;uniform float front;uniform vec4 rimeHit;uniform sampler2D rimeMap;
 vec4 rimeTap(vec3 p,vec3 w){
   return texture2D(rimeMap,p.zy)*w.x+texture2D(rimeMap,p.xz)*w.y+texture2D(rimeMap,p.xy)*w.z;
 }
@@ -132,9 +142,12 @@ if(front>=0.){
   float bend=(dot(dFdx(n),px)+dot(dFdy(n),py))/max(dot(px,px)+dot(py,py),1e-8);
   float ridge=smoothstep(1.,7.,bend);
   vec4 wide=rimeTap(rimeAt*.416667,w),fine=rimeTap(rimeAt*1.07+.31,w);
-  float wave=front-rimeOn.w;
+  // On the body, distance from the strike. Coolant soaks a ragged patch of
+  // breastplate at once, then fingers of cold reach out through the plate.
+  float chest=step(1e-4,rimeHit.w),far=chest*distance(rimeAt,rimeHit.xyz);
+  float wave=front-rimeOn.w-rimeHit.w*far+chest*.9*exp(-3.2*far*far)*smoothstep(0.,.05,front);
   ridge*=.55+.6*fine.b;
-  float age=wave-.75*(1.-wide.b);
+  float age=wave-.75*(1.-wide.b)+chest*.35*(fine.b-.5)*smoothstep(.2,1.2,far);
   float chill=smoothstep(-.1,.55,age),grown=smoothstep(0.,1.1,age+.3*ridge);
   // Bare metal shows through sheltered panels. Ridges and patches pack solid.
   float pack=grown*(.2+.62*smoothstep(.3,.95,wide.b)+.55*ridge)+.3*chill*(1.-grown);
@@ -182,18 +195,23 @@ export function rimeCoat(rig,front){
     let plan;
     if(asset)plan=rimePlan(m.name,arm);
     else{
-      // Loading fallback: the part's own height at rest.
+      // Loading fallback: the same strike point, carried into each part's
+      // own axes as it stands when coated.
       const e=rest.multiplyMatrices(inverse,m.matrixWorld).elements;
-      plan={size:[0,4,8].map(i=>Math.hypot(e[i],e[i+1],e[i+2])||1),path:[e[1],e[5],e[9],e[13]]};
+      const size=[0,4,8].map(i=>Math.hypot(e[i],e[i+1],e[i+2])||1),at=new T.Vector3(...CHEST);
+      if(Math.abs(rest.determinant())>1e-12)at.applyMatrix4(rest.invert());
+      plan={size,path:[0,0,0,0],hit:[at.x*size[0],at.y*size[1],at.z*size[2],SPREAD]};
     }
     const key=asset?m.name+arm+m.material.uuid:m.uuid;
     let mat=copies.get(key);
     if(!mat){
       mat=m.material.clone();copies.set(key,mat);
       const k=Math.max(0,order.indexOf(m.name))+(arm>0?17:0);
+      const shift=[k*.37%SPAN,k*.71%SPAN,k*.53%SPAN],hit=plan.hit||[0,0,0,0];
       const uniforms={front,rimeMap:{value:rimeMap()},rimeSize:{value:new T.Vector3(...plan.size)},
-        rimeShift:{value:new T.Vector3(k*.37%SPAN,k*.71%SPAN,k*.53%SPAN)},rimePath:{value:new T.Vector4(...plan.path)}};
-      mat.customProgramCacheKey=()=>'chase-rime-2';
+        rimeShift:{value:new T.Vector3(...shift)},rimePath:{value:new T.Vector4(...plan.path)},
+        rimeHit:{value:new T.Vector4(hit[0]+shift[0],hit[1]+shift[1],hit[2]+shift[2],hit[3])}};
+      mat.customProgramCacheKey=()=>'chase-rime-3';
       mat.onBeforeCompile=shader=>{
         Object.assign(shader.uniforms,uniforms);
         shader.vertexShader=rimeVertex[0]+shader.vertexShader.replace('#include <begin_vertex>',rimeVertex[1]);
@@ -211,7 +229,7 @@ export function rimeCoat(rig,front){
 
 // Crusted clumps seated on real convex edges: [clusters, lump radius].
 const seats={Boom:[8,.066],Elbow:[7,.086],Piston:[2,.05],Cuff:[7,.066],Wrist:[7,.084],Hook:[4,.058],Inner:[4,.058],Hazard:[4,.058],
-  Hull:[11,.08],Castings:[4,.064],Boiler:[4,.068],'Revolving head':[4,.05]};
+  Hull:[13,.08],Castings:[4,.064],Boiler:[4,.068],'Revolving head':[4,.05]};
 const LUMPS=4;
 export function rimeClumps(parts,parent){
   const a=new T.Vector3(),b=new T.Vector3(),n=new T.Vector3(),m=new T.Vector3(),up=new T.Vector3(0,1,0),twist=new T.Quaternion();
@@ -242,11 +260,13 @@ export function rimeClumps(parts,parent){
       if(arm>=0||dir.y>-.2&&at.z>-1.2)spots.push({at,dir,face,real:at.clone().multiply(size)});
     }
     // Spread the clusters: always take the spot farthest from those chosen.
-    const picks=[];
+    // On the hull the first four sit round the strike itself.
+    const picks=[],hit=name==='Hull'&&plan.hit?new T.Vector3(...plan.hit):null;
+    const chest=hit?spots.filter(s=>s.real.distanceTo(hit)<1.15):[];
     for(let k=0;k<seat[0]&&spots.length;k++){
       let best=null;
-      if(!k)best=spots[Math.floor(spots.length*.37)];
-      else for(const s of spots)if(!best||s.d>best.d)best=s;
+      if(!k)best=hit?spots.reduce((p,s)=>s.real.distanceToSquared(hit)<p.real.distanceToSquared(hit)?s:p):spots[Math.floor(spots.length*.37)];
+      else for(const s of k<4&&chest.length>3?chest:spots)if(!best||s.d>best.d)best=s;
       picks.push(best);
       for(const s of spots)s.d=Math.min(s.d??Infinity,s.real.distanceToSquared(best.real));
     }
@@ -268,7 +288,7 @@ export function rimeClumps(parts,parent){
         }
         const turn=new T.Quaternion().setFromUnitVectors(up,face).multiply(twist.setFromAxisAngle(up,r*6.28));
         const lean=new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),.5*(r-.3));
-        crystals.push({spot,turn:turn.multiply(lean),w,tall:.55+.35*r,late:spot.x*plan.path[0]+spot.y*plan.path[1]+spot.z*plan.path[2]+plan.path[3]+.3+.35*r});
+        crystals.push({spot,turn:turn.multiply(lean),w,tall:.55+.35*r,late:rimeArrival(plan,spot.x,spot.y,spot.z)+(plan.hit?.12:.3)+.35*r});
       }
     });
     beds.push({mesh,crystals});

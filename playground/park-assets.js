@@ -170,7 +170,7 @@ async function shareCanyonSources(gltf){
     }));
   }catch{/* Keep the decoded scene if the parser does not expose its sources. */}
 }
-export async function parkAsset(name, install, revision){
+export async function parkAsset(name, install, revision, options){
   loads.pending++;
   const request=trace?performance.now():0;if(events)events.pending++;
   try {
@@ -192,10 +192,35 @@ export async function parkAsset(name, install, revision){
     // Let requests/decode overlap construction, but never install into a partial park.
     if(globalThis.__parkBuildGate)await globalThis.__parkBuildGate;
     mark(name,'fetch+decode',request);
-    const installStart=trace?performance.now():0;
-    scene.name=name+' asset';
-    try{scene.traverse(o=>{if(o.isMesh)o.receiveShadow=true});install(scene)}
-    finally{mark(name,'install',installStart)}
+    if(name==='CourtDetails'&&options?.slicedInstall===true){
+      let installStart=performance.now();
+      scene.name=name+' asset';
+      // Keep the original asset pending across all slices. Trace each actual
+      // CPU portion, excluding inter-task waits; never expose partial detail.
+      const markSlice=final=>{
+        mark(name,'install',installStart);
+        if(events){
+          // Observable actual callback state, diagnostic only. No synthetic
+          // timing or pending values, and no retained geometry.
+          const event=events.events.at(-1);
+          event.court_details={final,attached:scene.parent!==null,park_pending:loads.pending,trace_pending:events.pending};
+        }
+      };
+      const slice=async()=>{
+        if(scene.parent!==null)throw Error('CourtDetails partial root became visible');
+        markSlice(false);
+        await new Promise(resolve=>setTimeout(resolve,0));
+        installStart=performance.now();
+      };
+      slice.needed=()=>performance.now()-installStart>=5;
+      try{scene.traverse(o=>{if(o.isMesh)o.receiveShadow=true});await install(scene,slice)}
+      finally{markSlice(true)}
+    }else{
+      const installStart=trace?performance.now():0;
+      scene.name=name+' asset';
+      try{scene.traverse(o=>{if(o.isMesh)o.receiveShadow=true});install(scene)}
+      finally{mark(name,'install',installStart)}
+    }
   } catch(error){ if(events)events.failures.push({name,error:String(error).slice(0,120)});console.warn('Keeping procedural '+name,error) }
   finally{loads.pending--;loads.done++;if(events)events.pending--;}
 }

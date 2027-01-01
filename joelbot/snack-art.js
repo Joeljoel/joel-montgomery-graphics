@@ -1,18 +1,50 @@
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
-import {staticInstanceBatch} from './spatial-batch.js?v=0.1630.0-dev';
-import {sceneryShadows} from './scenery-shadows.js?v=0.1630.0-dev';
+import {staticInstanceBatch} from './spatial-batch.js?v=0.1731.0-dev';
+import {sceneryShadows} from './scenery-shadows.js?v=0.1731.0-dev';
+import {finishShader} from './park-finishes.js?v=0.1731.0-dev';
 
 // One vertex-coloured draw per serving. The two partial servings share
 // the same grip point, so a bite never makes the remaining food jump.
 function make(kind,bites){
   const parts=[],cream=0xfff1cf,teal=0x078d96,sun=0xffb733,navy=0x13354a;
+  // Per-part finish in the existing vertex-colour batch. Paint, paper, food
+  // and exposed fittings respond differently to the same park light.
+  function finish(color){
+    const f=(m,r)=>[m,r];
+    if(kind==='burger'){
+      if(color===0xe78b31||color===0xffa538)return f(0,.74); // baked bread
+      if(color===0x692b19)return f(0,.81);
+      if(color===0xffbf19)return f(0,.46);
+      if(color===0xe83c26)return f(0,.38);
+      if(color===cream)return f(0,.78);
+      return f(0,.55); // lettuce
+    }
+    if(kind==='ice cream'){
+      if(color===0xd98a37||color===0xffbe62||color===0xffb756)return f(0,.81);
+      if(color===0xd31645)return f(0,.29);
+      return f(0,.46);
+    }
+    if(kind==='drink'){
+      if(color===sun)return f(0,.38); // straw and printed badge
+      if(color===cream)return f(0,.33); // moulded lid and printed trim
+      return f(0,.53); // coated paper shell and print
+    }
+    if(color===navy)return f(.04,.68);
+    if(color===teal||color===0x18acac)return f(.07,.43); // painted steel
+    if(color===sun)return f(.12,.36); // rolled enamel lid
+    if(color===0x071625)return f(0,.88); // inset dark liner
+    return f(0,.52); // ivory pictogram
+  }
   function add(g,color,x=0,y=0,z=0){
     if(g.index)g=g.toNonIndexed();
     g.deleteAttribute('uv');g.translate(x,y,z);
     const p=g.attributes.position,c=new T.Color(color),a=new Float32Array(3*p.count);
     for(let i=0;i<p.count;i++)c.toArray(a,3*i);
-    g.setAttribute('color',new T.BufferAttribute(a,3));parts.push(g);
+    g.setAttribute('color',new T.BufferAttribute(a,3));
+    const [metal,rough]=finish(color),mr=new Uint8Array(2*p.count);
+    for(let i=0;i<mr.length;i+=2){mr[i]=Math.round(metal*255);mr[i+1]=Math.round(rough*255)}
+    g.setAttribute('parkMR',new T.BufferAttribute(mr,2,true));parts.push(g);
   }
   const turned=(color,...profile)=>add(new T.LatheGeometry(profile.map(([x,y])=>new T.Vector2(x,y)),32),color);
   const box=(color,w,h,d,x,y,z)=>add(new T.BoxGeometry(w,h,d),color,x,y,z);
@@ -95,7 +127,8 @@ function make(kind,bites){
 }
 
 export function snackArt(root){
-  const scene=root.parent,cache=new Map(),mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.66});
+  const scene=root.parent,cache=new Map(),mat=new T.MeshStandardMaterial({name:'Park refreshments and litter bins | distinct surface finishes',vertexColors:true,roughness:.66});
+  mat.onBeforeCompile=finishShader;mat.customProgramCacheKey=()=>'park-mr-1';
   const loose=[],pos=new T.Vector3();
   let held,bins;
   function geometry(kind,bites){

@@ -75,9 +75,10 @@ export function jetPuffs(){
 const lane=`
 uniform float time,ground;
 uniform vec3 mouth,reach;
-// The original spray's mean path, straight out of the port and over.
+// Out of the breach, over, and down into the breastplate at u=.8. The rest
+// of the path is inside the hull, so a leaning chest still meets the stream.
 vec3 lane(float u,float power){
-  return mouth+(reach*u+vec3(0.,2.3*u+1.87*sin(3.14159*u),0.))*power;
+  return mouth+(reach*u+vec3(0.,1.9*u+1.75*sin(3.14159*u),0.))*power;
 }
 `;
 const coreVertex=lane+`
@@ -93,18 +94,32 @@ void main(){
     float u=position.x*head*.97,turn=position.y*6.283185,id=position.z;
     vec3 at=lane(u,power),along=normalize(lane(u+.02,power)-at);
     vec3 side=normalize(cross(along,vec3(0.,1.,0.))),over=cross(side,along);
-    float s=u*9.-time*14.,r;
+    float s=u*9.-time*14.,r,k=0.,hitting=0.;
     if(id<.5){
-      // Still fills the outlet, then necks down to a tight stream.
-      r=mix(.36,.175,smoothstep(0.,.13,u))+.11*smoothstep(.3,.95,u);
+      // Wrenched out of a ragged hole: lobed and surging at the root, then
+      // pulled by its own speed into a tight stream.
+      float root=1.-smoothstep(0.,.24,u);
+      r=mix(.38,.175,smoothstep(0.,.15,u))+.11*smoothstep(.3,.95,u);
+      r*=1.+root*(.2*sin(3.*turn+1.3+time*6.)+.12*sin(5.*turn-time*11.));
+      r*=1.+.07*sin(u*13.-time*29.);
       r*=1.+(.08+.2*u)*(sin(s*2.1+2.*turn)+.6*sin(s*3.7-3.*turn+1.3));
     }else{
       float w=id*1.5708+u*5.-time*5.;
-      at+=(side*cos(w)+over*sin(w))*smoothstep(.04,.3,u)*(.15+.27*u);
+      at+=(side*cos(w)+over*sin(w))*smoothstep(.04,.3,u)*(.15+.27*u)*(1.-.55*smoothstep(.55,.8,u));
       r=.038+.02*sin(s*3.1+id*2.);
+      // Loose strands burst sideways off the plate and fall away in front.
+      hitting=1.-smoothstep(0.,.3,wear);
+      k=max(u-.8,0.)/.17;
+      float fan=id*1.5708+.6+.25*sin(time*7.+id*2.);
+      vec3 fling=vec3(1.25*cos(fan),.62*sin(fan),.6);
+      at+=hitting*(lane(min(u,.8),power)-lane(u,power)+fling*k-vec3(0.,.95,.25)*k*k+vec3(0.,0.,.12*smoothstep(0.,.3,k)));
+      along=normalize(mix(along,fling-vec3(0.,1.9,.5)*k,hitting*min(1.,4.*k)));
+      side=normalize(cross(along,vec3(0.,1.,0.)));over=cross(side,along);
+      r*=1.+.9*k*hitting;
     }
     r*=sqrt(clamp((1.-position.x)/.1,0.,1.))*(1.-.45*wear);
-    at.y-=.3*(1.-smoothstep(0.,.05,u));
+    // Rises from the liquid down in the broken bore.
+    at.y-=.42*(1.-smoothstep(0.,.05,u));
     vec3 rim=side*cos(turn)+over*sin(turn);
     vec4 seen=modelViewMatrix*vec4(at+rim*r,1.);
     vSeen=seen.xyz;
@@ -112,7 +127,10 @@ void main(){
     vAlong=mat3(modelViewMatrix)*along;
     vSun=mat3(modelViewMatrix)*normalize(vec3(-.25,1.,.35));
     float strand=step(.5,id);
-    vStream=vec4(u*3.-time*4.7+id*.37,position.y,u,.95*smoothstep(.34,.95,u)+1.25*wear+.38*strand);
+    // Holds together until it lands. Flung sheets start whole and shred.
+    float loose=.62*smoothstep(.42,1.05,u)+.38*strand;
+    loose=mix(loose,.32+.4*k,strand*hitting*smoothstep(.68,.8,u));
+    vStream=vec4(u*3.-time*4.7+id*.37,position.y,u,loose+1.25*wear);
     gl_Position=projectionMatrix*seen;
   }
 }`;
@@ -133,6 +151,8 @@ void main(){
   float glance=pow(1.-clamp(dot(n,eye),0.,1.),1.8);
   vec3 c=mix(vec3(.2,.52,.7),vec3(.66,.88,.96),clamp(.24+.5*glance+.8*smoothstep(.42,.74,streak),0.,1.));
   c=mix(c,vec3(.8,.93,1.),.4*vStream.z);
+  // Torn lips whip air into the root of the stream.
+  c=mix(c,vec3(.86,.96,1.),.6*(1.-smoothstep(.03,.2,vStream.z))*smoothstep(.42,.68,fleck));
   c*=.74+.34*max(dot(n,sun),0.);
   // Torn edges froth white.
   c=mix(vec3(.84,.95,1.),c,smoothstep(0.,.17,hold));
@@ -188,7 +208,7 @@ void main(){
         w=(seed.y-.5)*.5;
       }else{
         // Atomised burst thrown back off the hull, then sinking.
-        at=lane(.9,1.)+vec3((seed.z-.5)*3.2*k,(seed.y-.35)*1.4*k-1.3*age*age,.45+.7*k);
+        at=lane(.8,1.)+vec3((seed.z-.5)*3.2*k,(seed.y-.35)*1.4*k-1.3*age*age,.3+.7*k);
         size=.5+.95*k;
         veil=.85;
         w+=(seed.y-.5)*1.6*age;
@@ -265,14 +285,14 @@ export function coolantJet(parent){
     m.onAfterRender=()=>{cold.delete(m)};
     parent.add(m);
   }
-  return {core,mist,update(t,f,b,h){
+  return {core,mist,update(t,f,b,h,lip=.15){
     const on=t>=0&&t<JET_END;
     uniforms.time.value=on?t:-1;
     core.visible=on&&t<2.15||cold.has(core);
     mist.visible=on||cold.has(mist);
     if(!on)return;
     uniforms.ground.value=h;
-    uniforms.mouth.value.set(f.pipeX,h+.15,f.pipeZ);
+    uniforms.mouth.value.set(f.pipeX,h+lip,f.pipeZ);
     uniforms.reach.value.set(b.x-f.pipeX,0,b.z+1.45-f.pipeZ);
     uniforms.hull.value.set(b.x,b.z);
   }};

@@ -339,31 +339,35 @@
       "v": 1
     },
     "minecart-ride": {
-      "frames": 4233600,
+      "frames": 4180680,
       "wrap": true,
-      "bytes": 3080358,
-      "v": "ae68f7fe686cbcdc",
-      "title": "The Widening Gap",
-      "sha256": "ae68f7fe686cbcdc10fe66c62e1608d469b7f3fb886caa51643fc7eaa2813e1d",
-      "sourceSha256": "e1c3cf737afd5f719021f34d467cf3dd3f2da970269b98652e0145bfce6ced03",
+      "bytes": 3049474,
+      "v": "c7afbfd32a2d85ea",
+      "title": "Redline Danger — Ride",
+      "sha256": "c7afbfd32a2d85ea021d1012360605122a1e3a1ac746606b5d136399b99928b1",
+      "sourceSha256": "e87721d659117532d2dba2c5516b789bd38d055d28c6d3a06bc63acf95dd7bfb",
+      "sourceStart": 0,
+      "pad": 9216,
       "mp3": {
         "delay": 1105,
-        "tail": 47,
+        "tail": 1127,
         "info": 1152
       },
-      "bpm": 165
+      "bpm": 182.278481
     },
     "minecart-finale": {
-      "frames": 850689,
+      "frames": 987840,
       "wrap": false,
-      "bytes": 626102,
-      "v": "16c746dc76c903c5",
-      "title": "Nothing Left to Pull",
-      "sha256": "16c746dc76c903c5f1b68bbf830cc284709ba2f58aee0e6677280af093f7c9d2",
-      "sourceSha256": "42a4a9638714093e3fce8dd09c0dafb975f553f9a4dec42a6582952171e02bb8",
+      "bytes": 732308,
+      "v": "24e17505cee4a810",
+      "title": "Redline Danger — Finale",
+      "sha256": "24e17505cee4a810d7ac9125f8582986e5d0e6a8700172422eedb52a7361b162",
+      "sourceSha256": "e87721d659117532d2dba2c5516b789bd38d055d28c6d3a06bc63acf95dd7bfb",
+      "sourceStart": 4180680,
+      "pad": 9216,
       "mp3": {
         "delay": 1105,
-        "tail": 686,
+        "tail": 623,
         "info": 1152
       }
     }

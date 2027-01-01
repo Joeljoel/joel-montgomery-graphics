@@ -1,6 +1,7 @@
-import {tightStaticFrustum} from './works-occlusion.js?v=0.1630.0-dev';
-import {staticSpatialBatchSliced} from './spatial-batch.js?v=0.1630.0-dev';
-import {indexStaticStone,indexStaticStoneBatch} from './exact-static-index.js?v=0.1630.0-dev';
+import {tightStaticFrustum} from './works-occlusion.js?v=0.1731.0-dev';
+import {createPalmWallPrefix} from './palm-wall-prefix.js?v=0.1731.0-dev';
+import {staticSpatialBatchSliced} from './spatial-batch.js?v=0.1731.0-dev';
+import {indexStaticStone,indexStaticStoneBatch} from './exact-static-index.js?v=0.1731.0-dev';
 import {loadCliffGarden} from './shared-cliff-garden.js?v=0.1513.0-dev';
 import {staffCorner,staffCornerBloom} from './staff-corner-bloom.js?v=0.907.0-staffcorner1';
 import {cornerTrail,cornerTrailGeometry} from './palm-corner-trails.js?v=0.917.0-dev';
@@ -10,7 +11,7 @@ import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 // Collect the exact seeded root sites as the cliff is built. Render the old
 // planting until all seven modules are ready; keep the original rock buffers,
 // including relief cuts, normals, stone mask, transforms and draw ownership.
-export function cliffGarden(root){
+export function cliffGarden(root,ordinaryPrefix=null){
   const cells=new Map(), batches=[], ranges=[], matrix=new T.Object3D();
   let kit,arch;
   function add(region,name,p,angle,w,h,d){
@@ -165,6 +166,7 @@ export function cliffGarden(root){
             if(replacement){
               mesh.geometry=replacement;g.dispose();
               const count=replacement.attributes.position.count;
+              if(palmWall&&count===68442&&typeof ordinaryPrefix==='function')void createPalmWallPrefix(T,ordinaryPrefix).admit(mesh);
               if(palmWall&&count===65892){
                 // Palm Court wall behind the raft intake. With no cells this queues
                 // the same pack and lets us reuse its box after the geometry swap.

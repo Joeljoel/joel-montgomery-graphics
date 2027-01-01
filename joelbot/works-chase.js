@@ -51,7 +51,7 @@ globalThis.createWorksChase=function(d,w){
       if(!k.startsWith('crawler')||nearCrawler(boss,ZC)&&
         !(k==='crawlerDrag'&&oil.phase==='ready'&&boss.z>=oil.z-S.hold-.025))env.sound(k);
     },health:()=>env.health()};
-  const M={st,drop:B.done?2:-1,state:'idle',t:0,grab:null,scrapes:[],burst:null,knock:null,strike:null,
+  const M={st,drop:B.done?2:-1,state:'idle',t:0,lunge:null,kick:null,grab:null,scrapes:[],burst:null,knock:null,strike:null,
     cap:null,tear:null,wet:0,holding:false,stations:S,frame:{ZC,H},toPad,thuds:[]};
   // A heavy landing on the catwalk (pad coordinates). The view draws the dust, nothing reads it back.
   const thud=(x,z,size)=>{M.thuds.push({x,z,size,age:0});if(M.thuds.length>4)M.thuds.shift()};
@@ -334,8 +334,10 @@ globalThis.createWorksChase=function(d,w){
       const k=(boss.r+.35)/Math.max(.001,r);P.x*=k;P.z=boss.z+(P.z-boss.z)*k;
     }
   }
+  const tankTop=B.reservoir.h;
   function hideAll(){
-    resetGuard();M.pass=null;st.openReach=boss.turning=false;
+    B.reservoir.h=tankTop;
+    resetGuard();M.lunge=M.kick=M.pass=null;st.openReach=boss.turning=false;
     st.active=false;M.state='idle';M.t=0;M.grab=null;M.holding=false;M.burst=M.knock=M.strike=M.cap=M.tear=M.rip=null;M.wet=0;
     boss.stride=0;M.leash=null;M.inside=M.crossed=false;st.worksGrip=false;M.capFall=M.cast=null;M.aim=0;for(const a of arms)a.grip=0;M.hit=M.landed=false;M.scrapes.length=M.thuds.length=0;boss.sway=boss.surge=0;
     Object.assign(oil,{x:ZC-S.barrelZ,z:S.barrelX,phase:'ready',age:0,flight:0});
@@ -364,8 +366,8 @@ globalThis.createWorksChase=function(d,w){
     }
   }
   M.reset=()=>{hideAll();M.drop=B.done?2:-1;if(B.done)parked();arena.reset()};
-  M.canRupture=()=>!M.holding&&M.drop>=.87&&M.state==='chase'&&oil.phase==='ready'&&st.active;
-  // The upright shell is about 1.05 in radius. Reach its surface from any
+  M.canRupture=()=>!M.holding&&!B.reservoir.broken&&M.drop>=.87&&M.state==='chase'&&oil.phase==='ready'&&st.active;
+  // The fallen shell is about 1.05 in radius. Reach its surface from any
   // open side with the same 1.45 a normal Spin has on a patrol, and up its
   // 3.7 height on a hop. Pulse still supplies its own contact at the shell.
   Object.assign(oil,{strike:2.5,tall:2.3});
@@ -391,6 +393,7 @@ globalThis.createWorksChase=function(d,w){
     const state=st.state;real=p;
     st.state='chasing';st.spin(P,penv);
     if(oil.phase==='ready'){st.state=state;return false}
+    M.kick={lift:0,pitch:0,hit:false};
     musicHit('oil');say('Oil on the visor',1.6);
     if(guard.pull){guard.pull=null;M.grab=null;st.worksGrip=false;arms[0].grip=0}
     if(guard.phase!=='off'){
@@ -406,7 +409,7 @@ globalThis.createWorksChase=function(d,w){
   function breach(dt){
     const t=M.t;
     if(!M.burst){
-      M.burst={};M.drop=0;M.holding=true;env.capture();B.doorOpen=true;w.arena.broken=true;B.lock=true;st.active=true;say('The crawler breaks out!',2.4);
+      M.burst={};M.holding=true;env.capture();B.doorOpen=true;w.arena.broken=true;B.lock=true;st.active=true;say('The crawler breaks out!',2.4);
       env.sound('breach');env.sound('splash');musicHit('breach');
     }
     // Claw out of the doorway, both arms reaching through and planting on the deck.
@@ -435,10 +438,9 @@ globalThis.createWorksChase=function(d,w){
       M.strike.t+=dt;
       if(M.strike.t>=.42&&!M.strike.hit){M.strike.hit=true;env.sound('impact')}
     }
-    // Driven by the door impact clock, including on long frames and retry.
-    if(M.drop<.87&&t>=.87){B.reservoir.broken=undefined;env.sound('crawlerRoof');env.sound('impact')}
-    M.drop=t;
     poseBreach(t);
+    // Start loading the shoulder as the west-facing lens takes over.
+    if(t>2.84)openingStrike(Math.min(0,t-3.15));
     // Panels fall in a wave from the guard room east; the riser grate comes up last.
     for(const [i,b] of B.panels.entries()){
       const start=1.32+.17*i,dur=b.kind2==='riser'?.7:.58;
@@ -446,12 +448,66 @@ globalThis.createWorksChase=function(d,w){
       if(was<1&&b.t===1)env.sound(b.kind2==='riser'?'crawlerRiser':'crawlerRoof');
     }
     if(t>=3.15){
-      B.lock=M.holding=false;env.land(false);M.state='chase';M.t=0;boss.mode='drag';
+      B.lock=M.holding=false;env.land(false);M.state='chase';M.t=0;
       st.state='chasing';
-      // Enter the chase on the recovery beat of a normal pull.
-      boss.planted=1;boss.gait=st.t.PULL;boss.rear=.43;boss.pin=boss.z+.43;boss.age=0;boss.blend=true;
-      for(const a of arms)for(const k of ['x','y','z','pitch','yaw','open','ex','ey','ez'])a.from[k]=a[k];
-      boss.cd=1.6;  // a fair start: no catch straight out of the knockdown
+    }
+  }
+  // No attack volume, capture or input override. Drive the pump-side arm
+  // at the trailing boot, then hold the world contact while the hull dives.
+  function openingStrike(t){
+    const j=M.lunge??={side:-1,ext:0};
+    j.t=t;
+    const load=span(t,-.31,.39),reach=span(t,.095,.227);
+    const fire=clamp((t-.16)/.18,0,1)**2.6;
+    const press=span(t,.31,.117),yank=span(t,.49,.13),back=span(t,.52,.29);
+    const high=load*(1-fire),drive=span(t,.084,.299)*(1-back),crush=press*(1-yank);
+    if(t>=.13&&!j.air){j.air=true;env.sound('crawlerSweep')}
+    if(!j.hit){
+      j.x=clamp(P.x-1.38,-2.75,1.74);j.z=P.z-1.45;
+      if(t>=.34){
+        j.hit=true;M.drop=0;M.burst.releaseX=P.z;
+        env.sound('crawlerSlam');env.rumble?.(1.12);thud(j.x,j.z,1.48);
+      }
+    }
+    // Drive the boot rig only during the chassis step.
+    boss.mode=t>.098&&t<.468?'drag':j.hit?'impact':'aim';
+    boss.z=S.emerge+3.15*span(t,.098,.37);
+    boss.lean=-.23*high+.31*drive+.09*crush;
+    boss.heave=.31*high-.23*drive-.25*crush+.16*yank*(1-back);
+    boss.bank=.14*high-.16*drive-.035*crush;
+    boss.twist=-.27*high+.24*drive+.113*crush;
+    boss.surge=-.39*high+.65*drive+.23*crush;
+    const a=arms[0],post=arms[1],point=reach*(1-back);
+    const deck=1.72231853; // lowest closed tooth in Crawler.glb
+    hand(a,mix(-2.4-.69*load,j.x,point),
+      mix(1.7+4.25*load,deck,fire)+1.51*yank*(1-back),
+      mix(2.3-.8*high,j.z-boss.z,point),-.4*(1-load)-.62*high-.42*yank*(1-back),
+      .18*(1-fire)+.12*high+.09*yank,3+2.54*load*(1-back)-.91*drive-.93*crush);
+    a.yaw=-.35*(1-reach)-.74*back;
+    a.ex=-3.4+.68*point-.29*back;a.ey+=.43*back;a.ez=1.4+2.2*point+.74*crush;
+    j.ext=Math.hypot(a.x-a.ex,a.y-a.ey,a.z-a.ez);
+    // Opposite hand braces ahead of the advancing chassis.
+    hand(post,2.4-.17*load,mix(1.7,deck,load)+.72*Math.sin(Math.PI*load),
+      2.3+2.55*load+S.emerge-boss.z,-.4*(1-load),.18*(1-load),3+.84*load-.83*drive);
+    post.yaw=.35*(1-load);post.ex=mix(3.4,3.69,load);post.ey-=.31*back;
+    if(back===1){
+      M.lunge=null;boss.mode='drag';boss.planted=1;boss.gait=st.t.PULL;
+      boss.rear=.43;boss.pin=boss.z+.43;boss.age=0;boss.blend=true;boss.cd=1.6;
+      for(const arm of arms)for(const k of keys)arm.from[k]=arm[k];
+    }
+  }
+  function dropTank(dt){
+    const before=M.drop;
+    // Preserve the free fall at walking speed. Sprint/dash compress the
+    // release only as needed to seat the tank before the first Spin.
+    M.drop+=dt;
+    if(before<.87){
+      const start=M.burst.releaseX;
+      M.drop=Math.max(M.drop,.87*clamp((P.z-start)/(96.8-start),0,1));
+      if(M.drop>=.87){
+        B.reservoir.broken=undefined;
+        env.sound('crawlerRoof');env.rumble?.(.48);thud(oil.x,oil.z,.85);
+      }
     }
   }
   function poseBreach(t){
@@ -795,7 +851,7 @@ globalThis.createWorksChase=function(d,w){
   function tick(dt,e){
     env=e;real=e.player;
     if(!dt)return;
-    if(!w.cleared&&w.tripped&&(onDeck(real)||B.done&&inArena(real)))globalThis.joelAudio?.warmCrawler?.();
+    if(!w.cleared&&w.tripped&&(onDeck(real)||B.done&&(inArena(real)||rail.on)))globalThis.joelAudio?.warmCrawler?.();
     watchExit();
     if(M.leash){
       if(M.state==='defeat')return;
@@ -833,7 +889,14 @@ globalThis.createWorksChase=function(d,w){
       if(!env.health()){resetGuard();M.grab=null;M.holding=B.lock=false;return}
       if(!M.pass&&!M.holding&&P.z<=boss.z&&P.z>73&&P.z<143.25)catchPass();
       if(M.pass){sendForward(dt);return}
-      if(oil.phase==='ready')M.drop+=dt;
+      if(M.drop>=0&&(oil.phase==='ready'||M.drop<1.86))dropTank(dt);
+      if(M.lunge){
+        M.t+=dt;
+        // Dash may shorten the stroke. Braking can never rewind a pin.
+        const progress=clamp((P.z-89.5)/7.3,0,1);
+        openingStrike(Math.max(M.lunge.t+dt,.81*progress));
+        return;
+      }
       rollOn(dt);flight(dt);
     }
     M.t+=dt;
@@ -870,16 +933,32 @@ globalThis.createWorksChase=function(d,w){
     
   };
   function recoil(){
-    const r=B.reservoir;
-    if(oil.phase==='ready'||B.done||r.broken)return;
-    const before=r.z;
-    const t=clamp((oil.age-.074)/.55,0,1);
-    // The return is fast at first, then the planted foot drags to rest.
-    r.z=DZ+mix(B.oilRest.front,B.oilRest.back,1-(1-t*t)*(1-t)**2);
-    if(before===r.z||Math.abs(real.x-r.x)>r.w*.5+.16)return;
-    if(real.y>=r.h-.02&&Math.abs(real.z-before)<.98)real.z+=r.z-before;
-    else if(real.y>=H-.1&&real.y<r.h&&real.z<before)
-      real.z=Math.min(real.z,r.z-r.d*.5-.17);
+    const r=B.reservoir,k=M.kick;
+    if(!k||k.rest||B.done||r.broken)return;
+    const before=r.z,top=r.h,t=oil.age,air=.32,after=Math.max(0,t-air);
+    // Pressure builds for 40 ms, then the vessel coasts ballistically.
+    // The rear rim bites the deck in the gap. Skip back 18 cm and stop.
+    const u=Math.min(t,air),run=u<.04?u*u/.08:u-.02;
+    const bounce=Math.min(1,after/.15),travel=run/(air-.02);
+    r.z=DZ+mix(B.oilRest.front,B.oilRest.back-.18,travel)+.18*bounce*(2-bounce);
+    k.lift=.5*env.gravity*(u*(air-u)+.15**2*bounce*(1-bounce));
+    r.h=tankTop+k.lift;
+    k.pitch=-.21*travel+.30*span(after,0,.12)-.09*span(after,.12,.19);
+    if(!k.hit&&t>=air){
+      k.hit=true;env.sound('crawlerWallHit');env.rumble?.(.65);
+      thud(ZC-(r.z-DZ),oil.z,1);
+    }
+    if(after>=.31){k.rest=true;r.z=DZ+B.oilRest.back;k.pitch=0}
+    // Same .16 footprint padding as game.js. Carry just the boots on
+    // the lid. Push only the swept face, in either direction, never a
+    // runner elsewhere in the bay or a jumper clear of the shell.
+    const dz=real.z-before,edge=r.d*.5+.16;
+    if(Math.abs(real.x-r.x)>=r.w*.5+.16)return;
+    if(Math.abs(real.y-top)<.001&&Math.abs(dz)<edge&&real.vy<=0){
+      real.z+=r.z-before;real.y=r.h;
+    }else if(real.y>=top-.001&&real.y<r.h&&Math.abs(real.z-r.z)<edge)real.y=r.h;
+    else if(real.y>=H-.1&&real.y<r.h-.001&&Math.abs(real.z-r.z)<edge)
+      real.z=r.z+Math.sign(dz||r.z-before)*(edge+.001);
   }
   M.tick=(dt,e)=>{
     const x=boss.x,z=boss.z;
@@ -888,7 +967,7 @@ globalThis.createWorksChase=function(d,w){
       for(const s of M.thuds)s.age+=dt;
       while(M.thuds.length&&M.thuds[0].age>.8)M.thuds.shift();
     }
-    tick(dt,e);recoil();
+    tick(dt,e);if(dt)recoil();
     const distance=Math.hypot(boss.x-x,boss.z-z);
     boss.stepping=boss.mode==='drag'&&distance>.00001&&distance<.5;
     if(boss.stepping)boss.stride=(boss.stride||0)+distance;
@@ -923,6 +1002,7 @@ globalThis.createWorksChase=function(d,w){
   const R=A.route,rail=arena.rail={};
   const resetRoute=()=>{
     Object.assign(rail,{on:false,blend:0,path:R.at(R.entry),smash:null,debris:Infinity,exit:0,canExit:false,cool:0,hit:null,press:null,look:0,grate:B.access?1:0,air:false});
+    rail.jam=null;rail.busView=0;rail.arc=Infinity;rail.flash=0;R.arm.solid(false);
     arena.sweep=null;arena.pattern=arena.repeat=0;
     end2.mark=end2.bait=false;end2.lock=.98;end2.cycle=1.68;
   };
@@ -1261,7 +1341,7 @@ globalThis.createWorksChase=function(d,w){
   // The rail camera and controls share this simulation weight. A landing
   // starts it, never a jump passing the deck's height from below.
   arena.canUse=p=>rail.on&&arena.state==='rail'&&B.upper&&!B.access&&
-    R.span.broken&&!B.encounter.waiting&&Math.abs(p.y-R.y)<.045&&Math.abs(p.x-OX()-R.east)<.88&&
+    R.span.broken&&R.coupledOut&&!B.encounter.waiting&&Math.abs(p.y-R.y)<.045&&Math.abs(p.x-OX()-R.east)<.88&&
     Math.abs(p.z-DZ-R.button)<1.48;
   arena.use=p=>{
     if(!env||!env.health()||!env.grounded||!arena.canUse(p))return false;
@@ -1271,6 +1351,8 @@ globalThis.createWorksChase=function(d,w){
     // enters the park breaker queue, which would fire the control-room switch.
     rail.press={button:{x:OX()+R.outer-1.08,y:R.y+.91,z:DZ+R.button,yaw:-Math.PI/2},
       age:0,since:0,contact:.23,fired:false,live:true,lift:0,lunge:.08};
+    // A fast crossing can reach the switch during the final recoil.
+    rail.jam=null;rail.busView=0;R.arm.solid(false);
     rail.hit=null;ease2();env.capture();
     return true;
   };
@@ -1305,40 +1387,75 @@ globalThis.createWorksChase=function(d,w){
     }
   }
 
+  function counterClaw(j,a,east){
+    if(j.hurt||!rail.on||arena.state!=='rail'||real.y<R.y)return false;
+    const x=P2.z,z=real.z-DZ;
+    if(x>=R.outer-.12||z<=R.wall||(east?x<R.inner||z>R.end:z>R.front))return false;
+    if(j===rail.jam&&z>=R.arm.z)return false;
+    // Both strikes seat at pitch -pi/2. Transform the hinge and project
+    // onto the exposed jaw, leaving the embedded tips inside the lining.
+    const c=Math.cos(arena.yaw),s=Math.sin(arena.yaw);
+    const wx=b2.z-s*a.x+c*a.z,wz=ZC2-b2.x-c*a.x-s*a.z;
+    const h=arena.yaw+a.yaw,ux=Math.cos(h),uz=-Math.sin(h);
+    const along=clamp((x-wx)*ux+(z-wz)*uz,0,tip-.22);
+    if(!env.clawSpin?.(OX()+wx+along*ux,H+a.y,DZ+wz+along*uz))return false;
+    j.hurt=j.t;
+    globalThis.joelAudio?.reaction?.('pain',Math.hypot(P2.x-b2.x,P2.z-b2.z));
+    env.rumble?.(.79);
+    return true;
+  }
   function wallPunch(dt){
     const j=rail.hit,t=j.t+=dt;
-    const raise=span(t,0,.62),fire=clamp((t-.76)/.18,0,1)**2.6;
-    const yank=span(t,1.50,.29),pull=span(t,1.69,.37);
-    const stick=fire*(1-yank),lift=raise*(1-pull);
-    // The curled hook hangs 1.722 below the wrist. Pitch -pi/2 turns
-    // it horizontally. Solve back from the actual lined wall, independent
-    // of hull yaw. Strain through the elbow while the hook stays buried.
+    // Hoist, draw across the screen, then let the shoulder lead the hook.
+    // Resolve the swipe along the marked wall, even while the lens rounds the bend.
+    const lift=span(t,0,.46)*(1-span(t,1.66,.40));
+    const coil=span(t,.26,.40),cut=clamp((t-.76)/.18,0,1);
+    // On a counter, break the pin immediately and flinch into the
+    // existing recovery. The next attack still runs on the same clock.
+    const flinch=j.hurt?span(t,j.hurt,.10)*(1-span(t,j.hurt+.13,.31)):0;
+    const fire=cut*cut,stick=fire*(1-span(t,j.hurt||1.13,j.hurt?.15:.20));
+    const draw=coil*(1-fire),rip=span(t,1.14,.21)*(1-span(t,1.50,.40));
+    const drive=span(t,.72,.27)*(1-span(t,1.10,.26));
+    // Skid along the lining, folding the elbow past the pinned claw.
+    const skid=1-(1-clamp(((j.hurt||t)-.94)/.12,0,1))**3;
+    const shock=skid*(1-span(t,1.06,.19));
+    const side=j.side,arm=arms2[side>0?1:0];
+    // Closed tips embed 65 mm. Keep depth constant through the lateral gouge.
     const dx=ZC2-(j.east?j.z:R.wall+tip-.065)-b2.x;
     const dz=(j.east?R.outer-.12-tip+.065:j.x)-b2.z;
-    const c=Math.cos(arena.yaw),s=Math.sin(arena.yaw),arm=arms2[j.side>0?1:0];
-    const flex=stick*Math.sin(34*t)*span(t,.96,.35);
-    // Load in front of the catwalk lip. Keep both links above the toe
-    // plate during the horizontal drive and clear it before lowering.
-    const advance=4.61*(1-stick);
-    // Wind up to the west of the bend. Leave the moving player in
-    // silhouette until the hook crosses the marked strip.
-    const ax=dx-(j.east?0:advance),az=dz-advance*(j.east?1:j.x>R.far?.44:0);
-    const x=c*ax-s*az,z=s*ax+c*az;
+    const c=Math.cos(arena.yaw),s=Math.sin(arena.yaw);
+    // Draw into the visible lane on entry, away from the inside corner.
+    const across=j.east?(j.z< -18?-side:side):j.x>R.far?-.82:1;
+    const rake=across*(2.85*draw-.88*rip-(j.east?1.58:.62)*skid*(1-span(t,1.22,.17)));
+    const advance=4.61*(1-stick)+2.6*lift*(1-lift);
+    const ax=dx-(j.east?rake:advance),az=dz+(j.east?-advance:rake);
     b2.mode=fire===1?'impact':'aim';b2.pulling=false;
-    b2.lean=-.29*lift+.37*stick+.04*flex;b2.twist=j.side*(.19*lift-.34*stick);
-    b2.heave=.36*lift-.24*stick;b2.bank=-.11*j.side*lift;
-    reach2(arm,mix(3.45*j.side,x,lift),1.68+7.65*lift-.82*stick,
-      mix(2,z,lift),-Math.PI/2*lift,wrap((j.east?0:Math.PI/2)-arena.yaw)*lift,
-      .18*(1-stick),3.1+3.32*lift+.21*flex);
-    const elbowX=j.east?dx+j.side*1.1:ZC2-(R.front+1.34)-b2.x;
-    const elbowZ=j.east?R.inner-1.34-b2.z:dz-1.1;
+    b2.lean=-.22*lift-.12*draw+.36*drive+.07*shock;
+    b2.twist=side*(.14*lift+.22*draw-.45*drive-.18*shock);
+    b2.heave=.22*lift+.18*draw-.26*drive-.095*shock;
+    b2.bank=side*(-.13*lift+.20*drive+.035*shock);
+    arena.surge=-.30*draw+.46*drive+.24*shock-.18*rip;
+    reach2(arm,mix(3.45*side,c*ax-s*az,lift),1.68+7.65*lift+.96*draw-.90*stick-1.76*fire*(1-fire)+.44*rip-.015*shock,
+      mix(2,s*ax+c*az,lift),-Math.PI/2*lift,wrap((j.east?0:Math.PI/2)-arena.yaw)*lift,
+      .18*(1-stick)+.18*draw,3.1+5.30*lift+.44*draw-.35*shock);
+    const fold=1.26*draw+.55*rip-.10*stick-.14*shock;
+    const elbowX=j.east?dx+side*1.1-.45*rake:ZC2-(R.front+1.34+fold)-b2.x;
+    const elbowZ=j.east?R.inner-1.34-fold-b2.z:dz-1.1+.45*rake;
     arm.ex=mix(arm.ex,c*elbowX-s*elbowZ,lift);
     arm.ez=mix(arm.ez,s*elbowX+c*elbowZ,lift);
-    arm.ey+=1.98*lift;
+    // Tuck the elbow back as the hinge passes shoulder height.
+    const tuck=4*lift*(1-lift);
+    arm.ex+=side*.88*tuck;arm.ez-=1.22*tuck;
+    if(flinch){
+      arm.y+=1.08*flinch;arm.ey+=1.42*flinch;
+      arm.open+=.56*flinch;arm.pitch+=.46*flinch;
+      b2.lean-=.64*flinch;b2.twist+=side*.39*flinch;arena.surge-=.92*flinch;
+    }
     settle2(dt,.22);
+    const counter=t>=.94&&t<=1.13&&counterClaw(j,arm,j.east);
     if(!j.struck&&t>=.94){
-      j.struck=true;env.rumble?.(.53);
-      if(Math.hypot(P2.z-j.x,real.z-DZ-j.z)<j.radius&&P2.y>=R.y-.12&&P2.y<R.y+1.12)
+      j.struck=true;env.sound('crawlerWallHit');if(!counter)env.rumble?.(.53);
+      if(!counter&&Math.hypot(P2.z-j.x,real.z-DZ-j.z)<j.radius&&P2.y>=R.y-.12&&P2.y<R.y+1.12)
         penv2.damage(ZC2-j.z,j.x);
     }
     if(t>=2.06){rail.hit=null;rail.cool=.68;ease2()}
@@ -1353,32 +1470,151 @@ globalThis.createWorksChase=function(d,w){
     const rate=clamp(real.vx/6.2,1,3);
     j.t=R.span.broken?j.t+dt:Math.min(R.impact,j.t+dt*rate);
     const t=j.t,after=Math.max(0,t-R.impact);
-    const load=span(t,0,.38),extend=span(t,.27,.29);
+    const load=span(t,0,.34),extend=span(t,.26,.25);
+    // Hold high over the seam. Drive the chassis first, then snap the
+    // jaws down and compress against the planted boots on the break.
     const drive=clamp((t-(R.impact-.16))/.16,0,1)**2.8;
-    const recoil=span(after,.045,.16),withdraw=span(after,.13,.25);
+    const cock=span(t,.22,.27)*(1-drive);
+    // Carry nearly the contact velocity into the hole, then brake over
+    // 160 ms. The shoulder bottoms later and snaps the tool back out.
+    const plunge=1-(1-clamp(after/.16,0,1))**2.45;
+    const kick=span(after,.165,.18),withdraw=span(after,.255,.18);
+    const through=plunge*(1-kick);
+    const brace=span(t,R.impact-.20,.28)*(1-span(after,.175,.20));
+    const crush=span(after,0,.17)*(1-span(after,.17,.14));
+    const yank=span(after,.18,.145)*(1-span(after,.325,.13));
     const raise=load*(1-span(after,.34,.29)),over=extend*(1-withdraw);
-    const force=drive*(1-recoil),ring=Math.sin(51*after)*Math.exp(-13*after);
+    const force=drive*(1-kick);
     const c=Math.cos(arena.yaw),s=Math.sin(arena.yaw);
     // Peel out toward the far support, leaving the takeoff silhouette clear.
     const dx=ZC2-mix(R.front+2.05,R.z,over)-b2.x;
-    const dz=(R.lip+R.far)/2+3.15*span(after,.062,.28)-b2.z;
+    const dz=(R.lip+R.far)/2+3.15*span(after,.255,.19)-b2.z;
     const arm=arms2[j.side>0?1:0],up=R.y-H+1.72231853;
     b2.mode=drive===1?'impact':'aim';b2.pulling=false;
-    b2.lean=-.27*raise+.61*force+.05*ring;b2.heave=.34*raise-.68*force;
-    b2.twist=j.side*(.26*raise-.52*force);b2.bank=-.15*j.side*(raise-2*force);
-    const h=mix(1.72,up+2.02*(1-force),raise);
+    b2.lean=-.27*raise+.39*force+.09*crush-.035*yank;
+    b2.heave=.34*raise-.33*force-.14*crush+.14*yank;
+    b2.twist=j.side*(.26*raise-.52*force-.16*crush);
+    b2.bank=j.side*(-.15*raise+.22*force+.025*crush);
+    arena.surge=-.26*cock+.48*brace+.26*crush-.18*yank;
+    b2.twist+=j.side*(.09*cock-.08*brace);
+    b2.heave+=.11*cock-.05*brace;
+    const h=mix(1.72,up+2.02*(1-force)+.90*cock-2.56*through+.46*yank,raise);
     reach2(arm,mix(3.45*j.side,c*dx-s*dz,raise),h,mix(2,s*dx+c*dz,raise),
-      -.54*raise*(1-over),wrap(Math.PI/2-arena.yaw)*raise,.28*(1-over),3.1+6.52*raise-1.08*force+.13*ring);
-    const ex=ZC2-R.front-1.42-b2.x,ez=dz+1.65;
+      -.54*raise*(1-over),wrap(Math.PI/2-arena.yaw)*raise,.28*(1-over),3.1+6.52*raise+.90*cock-1.08*force-1.83*through-.44*crush+.31*yank);
+    const ex=ZC2-R.front-1.42-b2.x,ez=dz+1.65-.95*through;
     arm.ex=mix(arm.ex,c*ex-s*ez,raise);arm.ez=mix(arm.ez,s*ex+c*ez,raise);
     settle2(dt,.19);
     if(!R.span.broken&&t>=R.impact){
-      R.span.broken=true;rail.debris=0;
+      R.span.broken=true;rail.debris=0;env.sound('crawlerDeckBreak');
       env.rumble?.(.77);d.parkSave.save();
     }
     if(after>=.63){rail.smash=null;rail.cool=.96;ease2()}
   }
+  // The coupler sits between the two east patrols. Bring the near hand
+  // across on the turn out of the north punch, in room coordinates.
+  function catchBus(z){
+    const side=-1,a=arms2[0],c=Math.cos(arena.yaw),s=Math.sin(arena.yaw);
+    rail.jam={side,start:z-R.arm.z,t:0,age:0,pull:0,stuck:false,flashAt:.94,heading:arena.yaw,
+      bx:b2.x,bz:b2.z,x:b2.z-s*a.x+c*a.z,z:ZC2-b2.x-c*a.x-s*a.z,
+      ex:b2.z-s*a.ex+c*a.ez,ez:ZC2-b2.x-c*a.ex-s*a.ez};
+    arena.spin=0;arena.turning=false;
+    rail.busView=1;rail.hit=null;ease2();
+  }
+  function shortCircuit(){
+    rail.arc=0;rail.flash++;
+    env.sound('crawlerArc');
+  }
+  function snag(dt,z){
+    const j=rail.jam,gate=R.arm,delta=z-gate.z;
+    // A sprint compresses the anticipation. Always seat the tool before
+    // the leading boot, even on a dash or an already airborne approach.
+    const t=j.t=Math.max(j.t+dt,.62*clamp((delta-j.start)/Math.max(.1,-j.start-2.2),0,1));
+    if(!j.stuck&&t>=.62){
+      j.stuck=true;gate.solid(true);
+      env.sound('crawlerWallHit');env.rumble?.(.61);shortCircuit();
+    }else if(j.stuck)j.age+=dt;
+    if(j.hurt||R.coupledOut)j.pull+=dt;
+    else if(j.stuck){
+      if(j.age>=j.flashAt&&!j.pull){
+        j.flashAt+=rail.flash%2?2.83:1.64;
+        if(rail.on&&Math.abs(delta)<8)shortCircuit();
+      }
+      // Returning onto the tool interrupts the final heave. A boot on
+      // the flat top isn't clear yet, even if the player is grounded.
+      if(rail.on&&rail.path.s>=R.south&&delta<0&&real.y>R.y+1.18)j.above=true;
+      if(!rail.on||delta< -1.24&&env.grounded)j.above=false;
+      j.pull=j.above&&delta>1.64&&env.health()?j.pull+dt:0;
+    }
+    // A hit compresses the heave. Keep both gate colliders and the save
+    // locked until even the tips have crossed the inner edge of the deck.
+    const p=j.hurt?j.pull+.23*span(j.pull,0,.065):j.pull,age=j.age;
+    const load=span(t,0,.45),fire=clamp((t-.455)/.165,0,1)**2.6;
+    const shock=span(age,0,.09)*(1-span(age,.09,.23));
+    // Two failed hydraulic pulls, long then short. The shoulder buckles
+    // on each slip while the tips stay planted in exactly the same slot.
+    const phase=age%1.92;
+    const strain=Math.max(span(phase,.24,.49)*(1-span(phase,.73,.14)),
+      .72*span(phase,.96,.31)*(1-span(phase,1.27,.11)),span(p,0,.23));
+    const yank=span(p,.23,.19),drop=span(p,.48,.42),hold=1-drop;
+    const pull=(strain*(1-yank)+1.32*yank)*hold;
+    const tremor=.038*pull*Math.sin(age*53);
+    const brace=span(t,.39,.24)*hold;
+    const punch=brace*(1-span(age,.07,.24));
+    const u=span(t,0,.42);
+    arena.yaw=j.heading+wrap(-.16-j.heading)*u;
+    b2.x=mix(j.bx,1.58,u);
+    b2.z=mix(j.bz,164.4,u)-.42*pull;
+    b2.mode=j.stuck?'impact':'aim';b2.pulling=false;
+    b2.lean=-.16*load*hold+.38*punch-.21*pull+tremor;
+    b2.twist=-.18*load*hold+.31*punch+.13*pull;
+    b2.heave=.23*load*hold-.31*punch-.08*shock+.13*pull;
+    b2.bank=.11*load*hold-.18*punch-.13*pull;
+    arena.surge=-.31*load*hold+.85*punch+.15*shock-.47*pull;
+    const c=Math.cos(arena.yaw),s=Math.sin(arena.yaw),a=arms2[0];
+    const draw=load*(1-fire);
+    // Retract parallel to the deck first. Only lift after the hooks
+    // have cleared the player lane, then tuck beside the chassis.
+    // Duck under the sightline on the cross-body sweep. Stay above
+    // the north steel until the entire wrist is in the open room.
+    const fold=span(t,.025,.156)*(1-span(t,.26,.17));
+    const wx=mix(j.x,168.34,u)+4.20*fire-4.72*yank-1.28*fold;
+    const clear=j.hurt?wx+tip+.03<R.inner:p>=.33;
+    if(clear)gate.solid(false);
+    if(!R.coupledOut&&(j.hurt?clear:p>=.23)){
+      R.coupledOut=true;
+      env.sound('crawlerDrag');env.rumble?.(.34);shortCircuit();
+      d.parkSave.save();
+    }
+    const wz=mix(j.z,gate.z,u)+1.52*draw-.58*span(p,.4,.22);
+    const ex=mix(j.ex,166.15,u)+3.35*fire-.68*pull+.28*shock-1.6*yank-1.23*fold;
+    const ez=mix(j.ez,gate.z-.31,u)+.77*draw-.48*pull;
+    const local=(x,z)=>c*(ZC2-z-b2.x)-s*(x-b2.z);
+    const ahead=(x,z)=>s*(ZC2-z-b2.x)+c*(x-b2.z);
+    const lift=span(p,.32,.16);
+    const high=mix(a.from.y,10.16,load);
+    const y=mix(high,Math.min(high,7.35),fold*span(wz,R.front+.48,1.17))-1.81*fire+1.31*lift;
+    reach2(a,mix(local(wx,wz),-3.45,drop),mix(y,1.82,drop),mix(ahead(wx,wz),2.2,drop),
+      mix(a.from.pitch,-Math.PI/2,load)*hold,mix(a.from.yaw,-arena.yaw,load)*hold,
+      mix(mix(a.from.open,.24,load)-.47*fire,.1,drop),
+      mix(mix(a.from.ey,9.19,load)-.86*fire+.27*pull+2.19*yank-.11*shock+tremor,3.1,drop));
+    a.ex=mix(local(ex,ez),-3.8,drop);a.ez=mix(ahead(ex,ez),1.46,drop);
+    if(j.hurt){
+      const kick=span(p,.18,.16)*(1-span(p,.38,.32));
+      a.open+=.69*kick;a.ey+=.95*kick;a.pitch+=.44*lift*kick;
+      b2.lean-=.41*kick;b2.bank+=.28*kick;arena.surge-=.73*kick;
+    }else if(j.stuck&&!R.coupledOut)counterClaw(j,a,true);
+    reach2(arms2[1],3.56,1.78,2.38,0,.79,.09,3.56);
+    // Only the unused arm and chassis need a pose blend.
+    const k=span(t,0,.36);
+    for(const key of keys)arms2[1][key]=mix(arms2[1].from[key],arms2[1][key],k);
+    ['lean','twist','bank','heave'].forEach((key,i)=>{b2[key]=mix(arena.was[i],b2[key],k)});
+    if(p>=.9){rail.jam=null;rail.cool=.44;ease2()}
+  }
   function upperRoute(dt){
+    rail.arc+=dt;
+    if(!rail.jam)rail.busView=Math.max(0,rail.busView-dt);
+    if(R.coupledOut&&rail.on&&!rail.jam&&arena.state==='rail'&&rail.flash&&
+       rail.arc>(rail.flash%2?3.75:2.38)&&Math.abs(real.z-DZ-R.arm.z)<5.5)shortCircuit();
     if(arena.state==='unlock'){unlock(dt);return true}
     const x=P2.z,z=real.z-DZ;
     const top=x>145.45&&x<R.outer&&z>=R.wall-.1&&
@@ -1406,17 +1642,28 @@ globalThis.createWorksChase=function(d,w){
         rail.smash={t:0,side:b2.z<(R.lip+R.far)/2?-1:1};
         arena.spin=0;arena.turning=false;ease2();
       }
-      if(rail.smash)breakDeck(dt);
-      else if(rail.hit)wallPunch(dt);
+      // Reserve the approach for this one strike, including fast
+      // entries during recovery from the preceding north-wall hit.
+      if(!R.coupledOut&&!rail.jam&&R.span.broken&&q.s>=R.south&&z>=R.arm.z-5.7&&
+         (!rail.hit||rail.hit.t>=1.23||z>=R.arm.z-4.1))catchBus(z);
+      if(rail.jam)snag(dt,z);
+      else if(rail.smash)breakDeck(dt);
+      else if(rail.hit){
+        // An early sprint may still have the north claw buried. Keep
+        // its hit frame, then quicken the recoil on the straight.
+        const hurry=!R.coupledOut&&q.s>=R.south&&rail.hit.struck&&rail.hit.t<1.23;
+        wallPunch(hurry?dt*3:dt);
+      }
       else{
         const east=q.s>=R.south,look=sight();
         const targetX=east?clamp(ZC2-z,-5.7,4.85):4.85;
         crawl(dt,targetX,clamp(x,157.5,166.8),6.25,look);
-        const lane=east?z> -23.65&&z< -13.1:x>150.6&&x<155.3||x>165.6&&x<R.turn;
+        const lane=east?R.coupledOut&&z> -23.65&&z< -13.1&&Math.abs(z-R.arm.z)>3.4:x>150.6&&x<155.3||x>165.6&&x<R.turn;
         if(R.span.broken&&lane&&!rail.exit&&!rail.cool&&look.r<10.5&&
            Math.abs(wrap(arena.yaw-(east?0:Math.PI/2)))<1.38){
           let aim=east?clamp(z+real.vz*.36,-23.75,-13.3):
             x<R.lip?clamp(x+real.vx*.36,150,155.4):clamp(x+real.vx*.36,165.6,169.15);
+          if(east)aim=aim<R.arm.z?Math.min(aim,R.arm.z-3.8):Math.max(aim,R.arm.z+3.8);
           if(!east&&Math.abs(aim-152.6)<.84)aim=aim<152.6?151.76:153.44;
           rail.hit={t:0,east,x:east?R.east:aim,z:east?aim:R.z,radius:1.16,
             side:east?(ZC2-aim>b2.x?1:-1):aim>b2.z?-1:1,struck:false};
@@ -1425,6 +1672,7 @@ globalThis.createWorksChase=function(d,w){
       }
       return true;
     }
+    if(rail.jam){snag(dt,z);return true}
     // Back off the stair as soon as a boot lands on it. A failed climb
     // leaves a short recovery window and never consumes the entrance.
     if(!B.access&&x<149.55&&x>145.6&&z< -18.6&&z>R.front-.2&&real.y>20.86){

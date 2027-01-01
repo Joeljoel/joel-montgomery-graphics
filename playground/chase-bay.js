@@ -1,9 +1,9 @@
 // The service deck is local to the chase station. One fixed-step clock
 // drives the live marker, fracture, spray, ice front and camera cuts.
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,rod,ring,bake} from './models.js?v=0.1630.0-dev';
-import {rimeFront,rimeMap,rimeCoat,rimeClumps} from './crawler-rime.js?v=0.1452.0-dev';
-import {coolantJet} from './coolant-jet.js?v=0.1455.0-dev';
+import {group,part,box,rod,ring,bake} from './models.js?v=0.1690.0-dev';
+import {rimeFront,rimeMap,rimeCoat,rimeClumps} from './crawler-rime.js?v=0.1731.0-dev';
+import {coolantJet} from './coolant-jet.js?v=0.1731.0-dev';
 
 const {sin,cos,PI}=Math,tau=2*PI;
 const smooth=t=>T.MathUtils.smoothstep(t,0,1);
@@ -113,23 +113,27 @@ export function serviceBay(parent,c,sign,custom=null){
     box(trim,steel,0,.16,6.94,8.86,.36,.18);
     box(trim,gold,0,.36,6.94,8.86,.05,.2);
   }
-  const port=group(deck,f.pipeX-c.pad.x,0,f.pipeZ-line),body=group(port);
-  box(body,steel,1.91,.038,0,2.74,.074,.81);
-  rod(body,blue,2.19,-.27,0,.48,2.63).rotation.z=PI/2;
-  for(const dx of [1.43,2.12,2.71])rod(body,edge,dx,-.24,0,.52,.11).rotation.z=PI/2;
-  rod(body,steel,0,.045,0,f.port,.09);
-  rod(body,edge,0,.1,0,1.15,.072);
-  ring(body,ice,0,.143,0,1.18,.048).rotation.x=-PI/2;
-  rod(body,0x162739,0,.15,0,.91,.05);
-  for(let i=0;i<12;i++)rod(body,steel,1.03*cos(i*PI/6),.155,1.03*sin(i*PI/6),.067,.055);
-  const cap=group(port);rod(cap,blue,0,.18,0,.9,.072);
-  for(let j=0;j<3;j++)box(cap,pale,0,.223+j*.006,0,1.42,.008,.102).rotation.y=j*PI/3;
-  for(let j=0;j<6;j++)for(const s of [-1,1]){
-    const u=j*PI/3;
-    box(cap,pale,.475*cos(u)-s*.086*sin(u),.248,.475*sin(u)+s*.086*cos(u),.29,.017,.081).rotation.y=-u-s*.77;
+  bake(trim);
+  let cap;
+  if(!custom){
+    const port=group(deck,f.pipeX-c.pad.x,0,f.pipeZ-line),body=group(port);
+    box(body,steel,1.91,.038,0,2.74,.074,.81);
+    rod(body,blue,2.19,-.27,0,.48,2.63).rotation.z=PI/2;
+    for(const dx of [1.43,2.12,2.71])rod(body,edge,dx,-.24,0,.52,.11).rotation.z=PI/2;
+    rod(body,steel,0,.045,0,f.port,.09);
+    rod(body,edge,0,.1,0,1.15,.072);
+    ring(body,ice,0,.143,0,1.18,.048).rotation.x=-PI/2;
+    rod(body,0x162739,0,.15,0,.91,.05);
+    for(let i=0;i<12;i++)rod(body,steel,1.03*cos(i*PI/6),.155,1.03*sin(i*PI/6),.067,.055);
+    cap=group(port);rod(cap,blue,0,.18,0,.9,.072);
+    for(let j=0;j<3;j++)box(cap,pale,0,.223+j*.006,0,1.42,.008,.102).rotation.y=j*PI/3;
+    for(let j=0;j<6;j++)for(const s of [-1,1]){
+      const u=j*PI/3;
+      box(cap,pale,.475*cos(u)-s*.086*sin(u),.248,.475*sin(u)+s*.086*cos(u),.29,.017,.081).rotation.y=-u-s*.77;
+    }
+    port.scale.y=.38;
+    bake(cap);bake(body);
   }
-  port.scale.y=.38;
-  bake(cap);bake(trim);bake(body);
   if(sign){
     const label=sign(deck,'COOLANT',2.33,.47,'#06365c','#c4ffff');
     label.position.set(2.03,.038,2.83);label.rotation.x=-PI/2;
@@ -195,11 +199,7 @@ export function serviceBay(parent,c,sign,custom=null){
   return (root,backup)=>{
     const t=f.time,final=c.state==='freeze'||c.state==='frozen';
     deck.visible=b.z>line-84;
-    if(custom){
-      port.visible=!custom.loaded;
-      custom.burst=final;
-    }
-    cap.visible=!final;
+    if(cap)cap.visible=!final;
     target.visible=c.state==='slam'&&f.mark&&t>=0&&t<f.lock+.29;
     if(target.visible){
       const k=smooth(t/f.lock);
@@ -217,7 +217,7 @@ export function serviceBay(parent,c,sign,custom=null){
     frost.value=final?rimeFront(t):-1;
     clumps?.place(frost.value);
     drops.count=facets.count=0;
-    jet.update(final?t:-1,f,b,h);
+    jet.update(final?t:-1,f,b,h,custom?.018:.15);
     if(final){
       // Small glint and three loose ice flecks on the harmless tap.
       if(t>=5.09&&t<5.44){
@@ -226,11 +226,12 @@ export function serviceBay(parent,c,sign,custom=null){
       }
       const grow=smooth((t-.52)/2.47);
       if(grow>0)for(let i=0;i<46;i++){
-        const a=i*2.4,w=(.16+.115*sin(i*17))*grow;
-        const port=i<14;
-        const x=port?f.pipeX+.88*cos(a):b.x+2.71*cos(a);
-        const z=port?f.pipeZ+.88*sin(a):b.z+2.06*sin(a);
-        put(facets,x,h+.13,z,w,w*(port?1.9:3.92),w,.42*sin(a),-.36*cos(a));
+        const port=i<14,torn=port&&custom;
+        // Round the burst vessel they root on the flange, clear of the torn lip.
+        const a=i*2.4,w=(.16+.115*sin(i*17))*grow*(torn?.78:1),seat=torn?1.2:.88;
+        const x=port?f.pipeX+seat*cos(a):b.x+2.71*cos(a);
+        const z=port?f.pipeZ+seat*sin(a):b.z+2.06*sin(a);
+        put(facets,x,h+(port&&custom?.015:.13),z,w,w*(port?1.9:3.92),w,.42*sin(a),-.36*cos(a));
       }
     }else if(c.state==='slam'&&f.struck){
       const u=(t-f.lock)/.45;

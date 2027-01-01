@@ -1,6 +1,6 @@
 'use strict';
 function sound(name){globalThis.joelAudio?.play(name)}
-const buildVersion='0.1630.0-dev';
+const buildVersion='0.1731.0-dev';
 document.querySelector('#version').textContent='v'+buildVersion;
 const canvas = document.querySelector('canvas');
 // Splash Heights completion screen (completion.js). Null when the module is absent; the launch then plays as before.
@@ -223,6 +223,15 @@ const chaseEnv={get player(){return player},get time(){return waterClock},damage
 const worksEnv={get gravity(){return gravity},
   deckHit(){airborne=false;flight='ordinary';strike(.69);puff()},get player(){return player},get time(){return waterClock},damage:(x,z)=>damage(x,z),sound:k=>sound(k),health:()=>health,
   get grounded(){return !airborne},
+  // The wall strike resolves in updateEnemies, before spinHits. Use the same
+  // contact frames, but a held rotor from a previous patrol isn't a new blow.
+  clawSpin(x,y,z){
+    if(!health||dazed||corkscrew||flight!=='ordinary'||!spinContact()||spinHeld+rotorTime>spinDuration-.045)return false;
+    const a={x:player.x,y:player.y+.63,z:player.z},dx=x-a.x,dy=y-a.y,dz=z-a.z,d=Math.hypot(dx,dz);
+    if(d>=1.93||Math.abs(dy)>=1.08)return false;
+    const blocks=pulseCandidates(a.x,a.z,2,2).filter(b=>b.kind!=='arenaClaw');
+    return d<.01||pulseWall(a,dx/d,dy/d,dz/d,d,.04,blocks)>=d;
+  },
   knock(vx,vz,up=3.4){if(!health)return;protection=Math.max(protection,3.4);launch(up,'hurt');player.vx=vx;player.vz=vz;daze(tumbleDuration)},
   capture(){
     resetMoves();stopPadSprint();plunge=impact=null;cancelPulse(true);daze(0);
@@ -2149,6 +2158,7 @@ function strikeLockers(radius){
     demo.openLocker(c,player);
   }
 }
+function spinContact(){return attack>=.045&&attack<spinDuration-.045}
 function spinHits(){
   if(attack<.045)return;
   if(demo?.club?.vulnerable&&health&&!corkscrew&&attack<spinDuration-.045&&demo.club.spin(player)){
@@ -2158,7 +2168,7 @@ function spinHits(){
     launch(5.6,'rebound');finishTwist();
     return;
   }
-  if(demo?.active&&attack<spinDuration-.045){
+  if(demo?.active&&spinContact()){
     // The same live contact frames as a sentry hit. Never dispatch a
     // remote pulse, dive or armoured drill as a hand on the red switch.
     if(!corkscrew&&demo.works?.chase?.arena?.rail.on&&useCoolantAccess(true))return;
@@ -2668,8 +2678,12 @@ function nearLanding(){
     const h=b.topAt?b.topAt(player.x,player.z):b.h;
     return player.y>=h&&player.y-h<.6;
   });
-  return localProbeFootprints(player.x,player.z).some(b=>!b.broken&&player.y>=b.h&&player.y-b.h<.6&&
-    inBounds(b,player.x,player.z));
+  return localProbeFootprints(player.x,player.z).some(b=>{
+    if(b.broken)return false;
+    // Only the Sun Wheel well and low tread replace the former bank datum.
+    const h=b.sunBay?b.topAt(player.x,player.z):b.h;
+    return player.y>=h&&player.y-h<.6&&inBounds(b,player.x,player.z);
+  });
 }
 function jumpInput(fromTouch=false){
   const trace=fromTouch?jumpTrace:null;
@@ -6065,6 +6079,7 @@ function mineHandoff(at){
   running=sprinting=grinding=airborne=mouseSpin=saveJump=false;
   stopPadSprint();physicalKeys.clear();keys.clear();
   flight='ordinary';impact=plunge=apronTurn=null;grace=.11;
+  landingAge=1;landingForce=brakeTime=0;
   clearObjectiveHud();useOffer=null;useChip.hide(performance.now(),true);
   Object.assign(player,{vx:0,vy:0,vz:0},at);
   cx=player.x;cy=player.y+.85;cz=player.z;
@@ -6100,6 +6115,8 @@ function mineAudioFrame(){
 function mineStep(dt,m){
   // A frame can contain several physics ticks before beginDeath.
   if(paused||document.hidden||!health)return;
+  // The ride bypasses stepPlayer's ordinary movement clocks; recover from hit squash here.
+  landingAge+=dt;brakeTime=Math.max(0,brakeTime-dt);
   const audio=globalThis.joelAudio;
   if(m.run.crash){
     waterClock+=dt;moveAge+=dt;

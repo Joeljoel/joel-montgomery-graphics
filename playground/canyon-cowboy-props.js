@@ -76,7 +76,7 @@ export function createCanyonCowboyProps(THREE,shop=false) {
         for(const [k,a] of [['position',p],['normal',n],['color',c]])g.setAttribute(k,new T.Float32BufferAttribute(a,3));
         g.setIndex(idx);
         if(!materials.has(finish))materials.set(finish,new T.MeshStandardMaterial({
-          vertexColors:true,roughness:({vinyl:.32,brass:.28,felt:.73,cloth:.84,rubber:.47})[finish],
+          vertexColors:true,roughness:({vinyl:.32,brass:.28,felt:.73,cloth:.84,rubber:.58,enamel:.25})[finish],
           metalness:finish==='brass'?.52:0,side:finish==='cloth'?T.DoubleSide:T.FrontSide
         }));
         const m=new T.Mesh(g,materials.get(finish));
@@ -150,27 +150,107 @@ export function createCanyonCowboyProps(THREE,shop=false) {
     });
   }
 
-  function toy(style='sunset'){
-    return make('Pop star',style,(add,bead,star,accent)=>{
-      const body=style==='berry'?0xad76fa:cyan;
-      const spin=(profile,col,y=.151,finish='vinyl')=>add(turned(profile),col,0,y,0,pi/2,0,0,finish);
-      add(turned([[0,-.136],[.051,-.136],[.062,-.128],[.062,-.109],[.047,-.093],[.044,.06],[.064,.097],[0,.11]],null,24),navy);
-      add(turned([[.061,-.128],[.067,-.125],[.067,-.111],[.061,-.108]],null,24),orange);
-      spin([[0,-.145],[.053,-.142],[.09,-.121],[.109,-.084],[.114,-.032],[.107,.094],[.09,.147],[.072,.161],[0,.161]],body);
-      spin([[.098,-.106],[.108,-.099],[.114,-.084],[.11,-.075]],style==='lagoon'?gold:cream);
-      spin([[.097,.122],[.107,.13],[.109,.141],[.109,.17],[.098,.185],[0,.185]],style==='lagoon'?0x075791:navy);
-      spin([[.108,.143],[.112,.146],[.112,.158],[.108,.161]],gold);
-      spin([[0,.176],[.079,.176],[.084,.19],[.081,.219],[.069,.231],[0,.231]],orange);
-      spin([[.033,.222],[.033,.312]],cream);
-      // One continuous rubber bell, including the concave face and rounded rim.
-      spin([[.031,.279],[.048,.285],[.049,.309],[.056,.32],[.081,.338],[.122,.352],[.143,.354],[.153,.361],[.156,.372],[.151,.384],[.14,.389],[.128,.383],[.12,.374],[.089,.366],[.053,.35],[.036,.342],[.026,.34],[.016,.339],[0,.339]],cherry,.151,'rubber');
-      star(0,.151,.341,.029);
-      bead(style==='lagoon'?gold:accent,0,.259,-.036,.039,.028,.052);
-      for(const s of [-1,1]){
-        bead(cream,s*.102,.151,0,.02,.08,.08);
-        bead(navy,s*.116,.151,0,.012,.068,.068);
-        star(s*.128,.151,0,.055,s*pi/2);
-        for(let i=0;i<3;i++)bead(cream,s*(.094-i*.003),.192,.064+i*.019,.012,.019,.006,-s*.26);
+  function toy(style='sunset',small=false){
+    return make(small?'Pocket Pop star':'Pop star',style,(add,bead,star,accent)=>{
+      const body=style==='berry'?0xad76fa:cyan,blue=style==='lagoon'?0x075791:navy;
+      // Sweep a profile around local +Z. The pocket version skips fillet
+      // samples but keeps the same landmarks. Weld each pole to one vertex.
+      function skin(rows,n,point){
+        const p=[],ix=[];
+        let prev;
+        for(const row of rows){
+          if(!row)continue;
+          const ring=[],count=row[0]?n:1;
+          for(let i=0;i<count;i++){
+            const a=2*pi*i/n;
+            ring.push(p.length/3);
+            p.push(...point(row,Math.sin(a),-Math.cos(a),i));
+          }
+          if(prev)for(let i=0;i<n;i++){
+            const a=prev[i%prev.length],b=prev[(i+1)%prev.length];
+            const c=ring[i%count],d=ring[(i+1)%count];
+            if(a!==b)ix.push(a,b,c);
+            if(c!==d)ix.push(b,d,c);
+          }
+          prev=ring;
+        }
+        const g=new T.BufferGeometry();
+        g.setAttribute('position',new T.Float32BufferAttribute(p,3));
+        g.setIndex(ix);g.computeVertexNormals();return g;
+      }
+      const round=([r,z],s,c)=>[r*s,r*c,z];
+      const shell=(rows,col,finish='vinyl')=>add(skin(rows,small?12:32,
+        ([w,z,h=w,y=.151,rake=0],s,c)=>[w*s,y+h*c,z+rake*c]),col,0,0,0,0,0,0,finish);
+
+      // Raised back, full cheeks, tucked chin. The diagonal break carries
+      // through to the orange lip, with a narrow gold return at the waist.
+      shell([[.056,-.131,.052,.17],!small&&[.069,-.127,.065,.168],[.085,-.116,.083,.164],
+        [.104,-.083,.106,.156,-.006],[.111,-.044,.118,.15,-.009],
+        [.11,.005,.118,.147,-.009],[.102,.061,.105,.15,-.012],
+        [.091,.114,.087,.154,-.019],[.087,.138,.081,.155,-.02]],body);
+      // Let the star read over the shoulder as well as in profile.
+      shell([[0,-.136,0,.17],!small&&[.046,-.134,.043,.17],[.056,-.131,.052,.17]],blue);
+      if(!small)shell([[.054,-.131,.05,.17],[.057,-.132,.053,.17],
+        [.062,-.131,.058,.169],[.065,-.127,.061,.169]],gold,'enamel');
+      shell([[.087,.138,.081,.155,-.02],!small&&[.089,.142,.083,.155,-.02],
+        [.09,.155,.084,.154,-.018],[.085,.178,.08,.152,-.011],
+        [.075,.191,.073,.151,-.006],[.06,.195]],blue);
+      shell([[.088,.14,.082,.155,-.02],[.091,.144,.085,.155,-.02],
+        [.091,.153,.085,.154,-.018],[.089,.156,.083,.154,-.017]],gold,'enamel');
+      shell([[.059,.184],[.071,.195],[.072,.207],!small&&[.065,.222],
+        [.049,.231],[.033,.232],[.031,.228]],orange);
+      shell([[.032,.224],[.031,.29]],cream);
+
+      // The soft grip flares into the shell. Keep the sand contact at the heel.
+      function upright(rows,col,y,z,finish,stretch=1){
+        add(skin(rows,small?8:24,([r,h],s,c)=>[r*s,r*c*stretch,h]),col,0,y,z,-pi/2,0,0,finish);
+      }
+      upright([[0,-.136],[.052,-.136],!small&&[.062,-.132],[.067,-.125],[.066,-.114],
+        [.061,-.107],[.052,-.105]],orange,0,0,'vinyl');
+      upright([[.058,-.11],!small&&[.049,-.088],[.045,-.052],[.045,-.009],
+        [.052,.014],[.071,.037],[.077,.078]],navy,0,0,'rubber',1.07);
+      upright([[.04,-.008],[.043,.012],!small&&[.038,.023],[.025,.03],[0,.032]],
+        style==='lagoon'?gold:accent,.255,-.041,'enamel',1.34);
+
+      // A single rolled cherry lip with an open, dished face.
+      const bell=[[.028,.279],[.044,.282],[.049,.291],[.05,.308],[.056,.32],
+        [.081,.338],[.122,.352],[.143,.354],[.153,.361],[.156,.372],
+        [.151,.384],[.14,.389],[.128,.383],[.12,.374],[.089,.366],
+        [.053,.35],[.036,.342],[.021,.339],[0,.339]];
+      add(skin(small?bell.filter((_,i)=>![2,5,7,10,13,16,17].includes(i)):bell,
+        small?16:40,round),cherry,0,.151,0,0,0,0,'rubber');
+
+      // Softened five-point enamel, crowned across the face.
+      function badge(x,z,ry,r,y=.151){
+        const outline=[];
+        function point(j){
+          const r=j%2?.56:1;return [r*Math.sin(j*pi/5),r*Math.cos(j*pi/5)];
+        }
+        for(let i=0;i<10;i++){
+          const v=point(i);
+          for(const d of small?[0]:[-1,0,1]){
+            const k=d?.16:.045,next=point(i+d);
+            outline.push(v.map((a,j)=>a*(1-k)+next[j]*k));
+          }
+        }
+        const rows=[[1,-.065],!small&&[1,.108],[.94,.195],[0,.238]];
+        add(skin(rows,outline.length,([w,h],s,c,i)=>{
+          const [a,b]=outline[i];return [-r*w*a,r*w*b,r*h];
+        }),gold,x,y,z,0,ry,0,'enamel');
+      }
+      badge(0,-.135004,pi,.042,.17);
+      badge(0,small?.34:.337,0,.029);
+      for(const side of [-1,1]){
+        // Sweep the cream bezel forward into one rising comet tail.
+        const wing=skin([[.078,.055,1],[.085,.083,1],!small&&[.081,.103,.88],
+          [.073,.116,.42],[.065,.12,0],[.06,.115,0]],small?12:40,([r,x,k],s,c)=>{
+          const sweep=k*Math.max(0,-side*s)**6;
+          return [r*s-side*.063*sweep,r*c+.024*sweep,x-.024*sweep];
+        });
+        add(wing,cream,0,.151,-.014,0,side*pi/2,0,'enamel');
+        add(skin([[.067,.113],[.065,.12],!small&&[.057,.125],[0,.126]],small?12:32,round),
+          navy,0,.151,-.014,0,side*pi/2,0,'enamel');
+        badge(side*.1238,-.014,side*pi/2,.058);
       }
     });
   }

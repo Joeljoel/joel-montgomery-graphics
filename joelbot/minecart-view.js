@@ -1,8 +1,8 @@
 import * as T from './vendor/three.module.min.js';
-import {endingView} from './canyon-crash-view.js?v=0.1630.0-dev';
+import {endingView} from './canyon-crash-view.js?v=0.1731.0-dev';
 import {railRaider} from './minecart-raider.js';
-import {sector,sectorSize,entrance,wagon,atmosphere,batch,boardPiece,boards,bufferPost,bufferTop,hash,stud} from './minecart-geometry.js?v=0.1630.0-dev&crash=1&art=2&works=1&wheelSparks=1&hazards=1';
-import {rideWheelSparks} from './minecart-wheel-sparks.js?hazards=1&boarding=1';
+import {sector,sectorSize,entrance,wagon,atmosphere,batch,boardPiece,boards,bufferPost,bufferTop,hash,stud} from './minecart-geometry.js?v=0.1731.0-dev&crash=1&art=2&works=1&wheelSparks=1&hazards=1';
+import {rideWheelSparks} from './minecart-wheel-sparks.js?hazards=1&boarding=1&embers=3';
 import {breakaway} from './minecart-breakaway.js?hazards=1';
 import {shift} from './minecart-shift.js?works=1';
 
@@ -21,29 +21,41 @@ function pixel(rgb){
   t.needsUpdate=true;
   return t;
 }
+let cedarPark;
+function bindCedar(park,m){
+  if(park.id!==cedarPark||surface.ready.value.y||m?.name!=='Cedar'||
+     !m.map||!m.normalMap||!m.roughnessMap)return;
+  park.removeEventListener('canyon-cedar',onCedar);
+  // Release only our fallback pixels. White may still be in use by sand.
+  surface.cedarN.value.dispose();
+  if(surface.ready.value.x)surface.cedar.value.dispose();
+  // Update the shared uniforms in place. The park owns all three maps.
+  surface.cedar.value=m.map;surface.cedarN.value=m.normalMap;surface.cedarR.value=m.roughnessMap;
+  surface.ready.value.y=1;
+}
+function onCedar({target,material}){bindCedar(target,material)}
 function prepareSurfaces(park){
-  if(!surface.sand.value){
-    const white=pixel([255,255,255]);
-    surface.sand.value=surface.cedar.value=surface.cedarR.value=white;
+  if(!surface.cedar.value||(cedarPark!==park.id&&surface.ready.value.y)){
+    const white=sandRequested&&!surface.ready.value.x?surface.sand.value:pixel([255,255,255]);
+    surface.sand.value??=white;
+    surface.cedar.value=surface.cedarR.value=white;
     surface.cedarN.value=pixel([128,128,255]);
+    surface.ready.value.y=0;
   }
+  cedarPark=park.id;
   if(!sandRequested){
     sandRequested=true;
     new T.TextureLoader().load(new URL('./assets/GapSandstone.webp',import.meta.url).href,t=>{
       t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=4;
+      if(surface.ready.value.y)surface.sand.value.dispose();
       surface.sand.value=t;surface.ready.value.x=1;
     },undefined,()=>{});
   }
-  if(!surface.ready.value.y)park?.traverse(o=>{
+  if(!surface.ready.value.y)park.traverse(o=>{
     if(surface.ready.value.y||!o.isMesh)return;
-    for(const m of Array.isArray(o.material)?o.material:[o.material]){
-      if(m?.name!=='Cedar'||!m.map||!m.normalMap||!m.roughnessMap)continue;
-      // Borrow the decoded boardwalk maps; never dispose them here.
-      surface.cedar.value=m.map;surface.cedarN.value=m.normalMap;surface.cedarR.value=m.roughnessMap;
-      surface.ready.value.y=1;
-      return;
-    }
+    for(const m of Array.isArray(o.material)?o.material:[o.material])bindCedar(park,m);
   });
+  if(!surface.ready.value.y)park.addEventListener('canyon-cedar',onCedar);
 }
 const PRELUDE=`
 uniform sampler2D mineSand,mineCedar,mineCedarN,mineCedarR;
@@ -438,6 +450,7 @@ function compartment(m,park){
     ending.prepare(s);
   }
   function dispose(){
+    park.removeEventListener('canyon-cedar',onCedar);
     works.dispose();
     for(const actor of crew)actor.root.removeFromParent();
     ending.dispose();
@@ -534,7 +547,7 @@ function boarder(c,r,axle){
     tread.rotation.x=lead*(.66*extend+.81*tuck+.74*kick);
   }
 }
-function follow(c,r,camera,s,fov,m,dying){
+function follow(c,r,camera,s,fov,m,dying,hitAge,seatKick){
   const {R,line,wagonRoot:w,disc,enemy,sweep,rim}=c;
   const d=r?.s??R.end;
   grade(c,r?d:null);
@@ -546,13 +559,11 @@ function follow(c,r,camera,s,fov,m,dying){
   c.sight.value.w=0;
   w.position.copy(body);
   w.rotation.set(body.pitch,body.yaw,body.bank,'YXZ');
-  w.updateMatrixWorld(true);
-  c.sparks.update(dying?null:r,w.matrix,q,body.bank-q.bank,motion.slam);
+
   sweep.visible=!!(r&&s.attack);
   sweep.rotation.set(Math.PI/2,0,Math.PI*2*(s.attack/s.spinDuration-s.extraTurns));
   enemy.root.visible=false;disc.visible=!r;
   c.raiders(r);
-  if(r)boarder(c,r,q);
   const exit=r?.phase==='eject'?R.clamp(r.age/.89):+!r;
   const blend=R.ease(exit),stride=R.ease(exit/.88);
   const eye=new T.Vector3(),aim=new T.Vector3(),rush=R.ease(((r?.speed||0)-21)/26);
@@ -620,6 +631,27 @@ function follow(c,r,camera,s,fov,m,dying){
   camera.far=150;
   if(camera.view?.enabled)camera.clearViewOffset();
   camera.updateProjectionMatrix();
+  seatKick.setScalar(0);
+  if(hitAge>=0&&hitAge<.57){
+    // The camera has already read the rail pose. Keep the kick on the
+    // rail tangent, then pass the displayed wheel transform to the sparks.
+    const kick=R.ease(hitAge/.038)*(1-R.ease((hitAge-.047)/.19));
+    const rattle=Math.sin(hitAge*61)*Math.exp(-10*hitAge)*(1-R.ease((hitAge-.34)/.23));
+    const rear=.093*kick+.012*rattle;
+    const dx=rear*Math.sin(q.yaw)*Math.cos(q.pitch);
+    const dy=-rear*Math.sin(q.pitch);
+    const dz=rear*Math.cos(q.yaw)*Math.cos(q.pitch);
+    seatKick.set(0,.46,.13).applyQuaternion(w.quaternion);
+    const x=seatKick.x,y=seatKick.y,z=seatKick.z;
+    w.position.x+=dx;w.position.y+=dy;w.position.z+=dz;
+    w.rotation.x+=.027*kick+.018*rattle;
+    w.rotation.z+=(r.hitSide||1)*(.018*kick-.028*rattle);
+    seatKick.set(0,.46,.13).applyQuaternion(w.quaternion);
+    seatKick.x+=dx-x;seatKick.y+=dy-y;seatKick.z+=dz-z;
+  }
+  w.updateMatrixWorld(true);
+  c.sparks.update(dying?null:r,w.matrix,q,body.bank-q.bank,motion.slam);
+  if(r)boarder(c,r,q);
   return {stride,exit,motion,release,fall,aim,boarding,q};
 }
 function addHeight(p,h){return p.clone().add(new T.Vector3(0,h,0))}
@@ -673,7 +705,7 @@ const handoff=18;
 export function mineView(park,renderer,camera,model,pose,smooth,preparePark){
   let c,active;
   let windRun,windTime,windLift;
-  const up=new T.Vector3(0,1,0),wagonInverse=new T.Quaternion();
+  const up=new T.Vector3(0,1,0),seatKick=new T.Vector3(),wagonInverse=new T.Quaternion();
   const drapeWind={travel:new T.Vector3(),toPose:new T.Quaternion(),run:null,faults:0,reset:false};
   const fade=document.querySelector('#basin-fade');
   return (d,player,s,fov,dial)=>{
@@ -745,7 +777,10 @@ export function mineView(park,renderer,camera,model,pose,smooth,preparePark){
       }};
     }
     if(r?.phase==='fault')s={...s,attack:0};
-    const {stride,exit,motion,release,fall,aim,boarding,q}=follow(c,r,camera,s,fov,m,dying);
+    // Read the accepted collision's countdown. A paused/repeated draw
+    // samples the same pose, and a fatal hit belongs to the ejection solver.
+    const hitAge=!dying&&s.health!==0&&r?.phase==='run'&&r.hitKind&&r.bump>0 ? .72-r.bump : -1;
+    const {stride,exit,motion,release,fall,aim,boarding,q}=follow(c,r,camera,s,fov,m,dying,hitAge,seatKick);
     c.place(scene);
     if(surface&&c.home){
       camera.far=R.mix(c.home.far,150,R.ease((r.s-10)/7));
@@ -756,7 +791,7 @@ export function mineView(park,renderer,camera,model,pose,smooth,preparePark){
     // Only a hard failure can use the checkpoint veil, in either direction.
     fade.style.opacity=String(r?.phase==='fault'?R.ease((r.age-.65)/.25):
       r?.phase==='run'&&r.faults ? 1-R.ease(r.age/.28) : 0);
-    const p={...player};
+    const p={...player,x:player.x+seatKick.x,y:player.y+seatKick.y,z:player.z+seatKick.z};
     if(r){
       const seated=boarding?R.ease((boarding.t+.126)/.16):1;
       s.mineControl=true;s.approach=null;s.rareAllowed=null;s.rideLean=R.riderLean*r.lean*(1-.8*r.duck);s.npcLean=0;s.crouch=false;
@@ -795,6 +830,37 @@ export function mineView(park,renderer,camera,model,pose,smooth,preparePark){
     s.club=d.club;s.overheadWater='';
     if(r?.phase==='run'&&!s.death&&!r.enemy&&r.s>R.approach-65)
       s={...s,minePose:c.ending.approach(c,camera,aim,r)};
+    if(hitAge>=0&&hitAge<.61){
+      const drawBack=R.ease(hitAge/.068)*(1-R.ease((hitAge-.115)/.295));
+      const catchUp=R.ease((hitAge-.2)/.10)*(1-R.ease((hitAge-.33)/.28));
+      const delayed=R.ease((hitAge-.018)/.075)*(1-R.ease((hitAge-.15)/.25));
+      const shove=r.hitKind==='beam'?0:-(r.hitSide||0);
+      const support=1-.38*R.ease(r.lift/.45);
+      const grip=s.attack?.32:1;
+      const settle=s.minePose;
+      s={...s,minePose(rig){
+        const {body,head,limbs}=rig;
+        // Bring the hips back over bent legs, let go of the rail at peak
+        // recoil, then reach back into the live grip as the load returns.
+        body.position.z-=.205*drawBack;
+        body.position.y-=support*(.09*drawBack+.045*catchUp);
+        body.rotation.x-=.49*drawBack-.16*catchUp;
+        body.rotation.z+=.17*shove*drawBack;
+        head.rotation.x+=.24*delayed-.12*catchUp;
+        head.rotation.z-=.12*shove*delayed;
+        for(const {leg,knee,ankle,arm,elbow,side} of limbs){
+          const stagger=1+.23*side*shove;
+          leg.rotation.x-=.28*drawBack*support*stagger;
+          knee.rotation.x+=support*(.51*drawBack+.18*catchUp);
+          ankle.rotation.x-=support*(.23*drawBack+.18*catchUp);
+          const free=grip*delayed*stagger*.78;
+          arm.rotation.x+=(-1.23-arm.rotation.x)*free;
+          arm.rotation.z+=(side*.58-arm.rotation.z)*free;
+          elbow.rotation.x+=(-.74-elbow.rotation.x)*free;
+        }
+        settle?.(rig);
+      }};
+    }
     if(r&&s.outfit?.head===4){
       drapeWind.run=r;
       drapeWind.faults=r.faults;

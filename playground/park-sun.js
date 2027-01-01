@@ -1,6 +1,7 @@
 import * as T from './vendor/three.module.min.js';
+import {summitRailOutside} from './summit-rail-wide.js?v=0.1731.0-dev';
 import {isFixed} from './fixed-sun.js?v=0.1525.0-dev';
-import {gateSceneryDepth,isSceneryDepth} from './scenery-shadows.js?v=0.1630.0-dev';
+import {gateSceneryDepth,isSceneryDepth} from './scenery-shadows.js?v=0.1731.0-dev';
 
 // Plane intercepts along (-10,17,6). The second coordinate points north.
 // Each column spans the entire height interval. Tiles only control updates.
@@ -104,7 +105,7 @@ const permanent=new Set([
   'Upper Canopy terrace junction','Canopy boardwalk decks','Canopy timber platforms',
   'Fountain basin','Fountain pedestal','Fountain lower cup','Fountain stem','Fountain upper cup',
   'Hub gap deck','Canopy bridge posts','Canopy bridge rails','Canopy timber bridges',
-  'Canopy pier awnings','Canopy rim trees','Splash Sips','Pond lift feed','Pond fixed equipment',
+  'Canopy pier awnings','Canopy rim trees','Splash Sips','Pond lift feed','Pond fixed equipment','Raft crossing planters',
   'Food Court picnic umbrellas','Food Court parasol poles','Food Court picnic seats','Food Court tables',
   'Canopy Lagoon benches','Lagoon lantern posts','Lagoon planter',
   'Splash sandstone','Monument lower cliffs','High Desert lower rock','Divide lower rock',
@@ -241,7 +242,7 @@ function capture(e,matrix){
 export function registry(scene,matrix){
   const entries=new Map(),moving=new WeakSet();
   let dirty=ALL;
-  function discover(){
+  function discover(resolve=true){
     const cells=new Map(),seen=new Set();
     scene.traverse(o=>{if(o.spatialSource&&o.spatialSource.parent===o.parent)cells.set(o.spatialSource,o)});
     function add(mesh,root,tree){
@@ -256,7 +257,7 @@ export function registry(scene,matrix){
       // A stationary kit can have cached its world transform before sliced
       // cells attached. Resolve the new subtree once, even when the intact
       // source misses every live frustum. Keep the source equality guard.
-      if(root&&o===root.children[0]&&!entries.has(o))root.updateWorldMatrix(false,true);
+      if(resolve&&root&&o===root.children[0]&&!entries.has(o))root.updateWorldMatrix(false,true);
       add(o,root);
     });
     for(const [o,e] of entries)if(!seen.has(o)){dirty|=e.bits;entries.delete(o)}
@@ -288,6 +289,12 @@ export function registry(scene,matrix){
   return {entries,discover,refresh};
 }
 
+// Diagnostic access only. Keep renderer and scene references out of userData.
+const audits=new WeakMap();
+export function parkAudit(state,renderer,scene){
+  return audits.get(state)?.(renderer,scene);
+}
+
 export function parkSun(renderer,scene,sun,wide,origin,direction){
   const baker=bakeLight(origin,direction),sh=baker.shadow;
   // Only this read-only handle participates in WebGLLights. Never allow
@@ -305,6 +312,15 @@ export function parkSun(renderer,scene,sun,wide,origin,direction){
   const batch=new T.Group(),camera=new T.Camera();
   let target=null,lastDone=-1,quiet=0,tick=0,failed=false,lost=false,previous;
   const pending=()=>globalThis.__parkBuildGate||globalThis.joelParkAssets?.pending||globalThis.__assetTrace?.pending;
+  let frame=-1,wideView=null;
+  const has=mesh=>!!cache.entries.get(mesh)?.bits;
+  audits.set(state,(r,s)=>{
+    if(r!==renderer||s!==scene||lastDone!==globalThis.joelParkAssets?.done||
+       frame!==r.info.render.frame||!quiet||lost||failed||!target||carrier.parent!==scene||!carrier.visible||
+       !carrier.castShadow||fixed.radius!==-(ALL+1)||!target.depthTexture||
+       fixed.map.texture!==target.depthTexture)return;
+    return {frame,texture:target.depthTexture,has};
+  });
   function publish(bits){
     fixed.radius=-(bits+1);state.ready=bits;
     fixed.map.texture=bits?target.depthTexture:null;
@@ -361,6 +377,7 @@ export function parkSun(renderer,scene,sun,wide,origin,direction){
   // main-camera visibility sample or a potentially stale bounding sphere.
   sh.getFrustum().intersectsObject=()=>true;
   function update(draw){
+    frame=renderer.info.render.frame;
     const done=globalThis.joelParkAssets?.done??0,busy=pending();
     const covered=globalThis.joelTitle?.settling||globalThis.document?.getElementById('loading')?.hidden===false;
     if(done!==lastDone||busy)quiet=0;
@@ -395,12 +412,13 @@ export function parkSun(renderer,scene,sun,wide,origin,direction){
       // Do not reuse a stale large moving or destructible silhouette. Keep
       // desktop's intermediate range; only permanent batches can be skipped.
       if(wide)wide.shadow.needsUpdate=true;
-      return draw(lights,world,view);
+      const prior=wideView;wideView=view;
+      try{return draw(lights,world,view)}finally{wideView=prior}
     };
   }
   if(wide){
     const volume=wide.shadow.getFrustum();previous=volume.intersectsObject.bind(volume);
-    volume.intersectsObject=o=>!(state.ready===ALL&&cache.entries.get(o)?.bits)&&previous(o);
+    volume.intersectsObject=o=>!(state.ready===ALL&&cache.entries.get(o)?.bits)&&previous(o)&&!(state.ready===ALL&&summitRailOutside(o,renderer,scene,wideView,wide));
   }
   install();
   renderer.domElement.addEventListener('webglcontextlost',()=>{

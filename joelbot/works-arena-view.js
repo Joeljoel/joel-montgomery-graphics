@@ -4,10 +4,10 @@
 // beyond the gate leaf. Visual language follows the gallery and the approved concept: navy corrugated
 // walls with a cream and teal band, a broad cream fighting floor in a yellow box, grated drains, a
 // barred bay beside the old transfer pipe, cooler units, planters and a high yellow-railed catwalk.
-import {crawlerGallery} from './crawler-gallery.js?v=0.1630.0-dev';
-import {parkAsset} from './park-assets.js?v=0.1630.0-dev';
+import {crawlerGallery,sump} from './crawler-gallery.js?v=0.1731.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1731.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,rod,bake} from './models.js?v=0.1630.0-dev';
+import {group,part,box,rod,bake} from './models.js?v=0.1731.0-dev';
 
 const navy=0x22385a,navyDark=0x172a45,rib=0x2c4569,cream=0xefe3c8,teal=0x1b9fae,yellow=0xffbc20,
   black=0x1d2128,steel=0x8ea6b8,grate=0x3d4b5c,tile=0xe7d9bd,tileLine=0xcdbd9e,leaf=0x4f9a45,leaf2=0x6fbf4f,soil=0x6a4a33,
@@ -20,9 +20,20 @@ export function worksArenaView(room,live,d,ventilation){
   const W=x1-xw,D=zs-z0,cx=(xw+x1)/2,cz=(z0+zs)/2;
   const G=A.gate,g0=G.z-G.width/2,g1=G.z+G.width/2,gh=y+G.height;
   // Floor: cream tiles on a 2.4 grid, grated drain strips along the south and west walls.
-  box(room,tile,cx,y+.01,cz,W,.02,D);
-  for(let x=xw+2.4;x<x1;x+=2.4)box(room,tileLine,x,y+.025,cz,.05,.01,D);
-  for(let z=z0+2.4;z<zs;z+=2.4)box(room,tileLine,cx,y+.025,z,W,.01,.05);
+  const f=d.works.chase.arena.st.end,px=f.pipeZ,pz=d.works.breach.finale.ZC-f.pipeX;
+  // Cut both the slab and grout around the lined service cassette.
+  function paving(color,h,thick,a,b,c,e){
+    const slab=(l,r,n,s)=>{
+      if(r>l&&s>n)box(room,color,(l+r)/2,y+h,(n+s)/2,r-l,thick,s-n);
+    };
+    const l=Math.max(a,px-sump.x),r=Math.min(b,px+sump.x);
+    if(l>=r||e<=pz-sump.z||c>=pz+sump.z)return slab(a,b,c,e);
+    slab(a,l,c,e);slab(r,b,c,e);
+    slab(l,r,c,pz-sump.z);slab(l,r,pz+sump.z,e);
+  }
+  paving(tile,.01,.02,xw,x1,z0,zs);
+  for(let x=xw+2.4;x<x1;x+=2.4)paving(tileLine,.025,.01,x-.025,x+.025,z0,zs);
+  for(let z=z0+2.4;z<zs;z+=2.4)paving(tileLine,.025,.01,xw,x1,z-.025,z+.025);
   const [r0,r1,s0,s1]=A.ring;
   for(const [a,b,c,e] of [[r0,r1,s0,s0],[r0,r1,s1,s1],[r0,r0,s0,s1],[r1,r1,s0,s1]])
     box(room,yellow,(a+b)/2,y+.035,(c+e)/2,Math.max(.28,b-a),.012,Math.max(.28,e-c));

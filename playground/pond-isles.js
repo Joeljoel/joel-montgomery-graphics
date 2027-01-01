@@ -40,7 +40,7 @@ function slide(candidates,p,i){
 // Static pond meshes only. r160 scans positions twice for the sphere and
 // again for the box. Share the box pass, then use the same centre and
 // maximum squared distance, including unused vertices and Float32 rounding.
-async function pondBounds(g,p,needed,work){
+export async function pondBounds(g,p,needed,work){
   const a=p.array,box=new T.Box3(),sphere=new T.Sphere();
   let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity;
   for(let i=0;i<a.length;){

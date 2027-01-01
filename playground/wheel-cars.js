@@ -3,8 +3,8 @@
 // sunrise-shell seat back on the wheel side. Local frame: deck top y 0, wheel -z.
 // Visual only. The front and both sides stay open for boarding and dismounting.
 import * as T from './vendor/three.module.min.js';
-import {part,box,rod,bake} from './models.js?v=0.1630.0-dev';
-import {deckMarks} from './world.js?v=0.1630.0-dev';
+import {part,box,rod,bake} from './models.js?v=0.1731.0-dev';
+import {deckMarks} from './world.js?v=0.1731.0-dev';
 
 const navy=0x103866,cream=0xfff3d8,amber=0xffbd22;
 

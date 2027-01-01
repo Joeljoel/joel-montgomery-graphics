@@ -1,4 +1,4 @@
-import {galleryCamera} from './crawler-gallery.js?v=0.1630.0-dev';
+import {galleryCamera} from './crawler-gallery.js?v=0.1731.0-dev';
 import {loadBreakerBox} from './shared-breaker.js?v=0.1513.0-dev';
 import {outletMotion} from './transfer-current.js?v=0.1514.0-dev';
 // v0.414 Filter Works milestone 2 view: the campaign crawler (the verified chase rig through chaseEffects in
@@ -6,12 +6,13 @@ import {outletMotion} from './transfer-current.js?v=0.1514.0-dev';
 // rail-edge grating, the transfer pipe's OUT end cap, telescoping grab stages, claw scrapes and wet drips.
 // Reads works-chase.js and greybox breach state only; nothing here decides gameplay.
 import {breakerDrop,fitBreaker,breakerGauge,breakerSlice} from './control-kit.js?v=0.1513.0-dev';
-import {parkAsset} from './park-assets.js?v=0.1630.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1731.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,bake} from './models.js?v=0.1630.0-dev';
+import {group,part,box,bake} from './models.js?v=0.1731.0-dev';
 import {bossDischarge} from './boss-discharge.js?v=0.640.0-dev';
-import {chaseEffects} from './chase-view.js?v=0.1630.0-dev';
-import {serviceBay,bayCamera} from './chase-bay.js?v=0.1630.0-dev';
+import {chaseEffects} from './chase-view.js?v=0.1731.0-dev';
+import {serviceBay,bayCamera} from './chase-bay.js?v=0.1731.0-dev';
+import {breachPortal} from './works-breach-portal.js?v=0.1731.0-dev';
 import {clearArm,lensRadius} from './camera-boom.js?v=0.1424.0-dev';
 
 // v0.415 finale camera: the demo's five-shot bay camera, solved in the arena pad frame and mapped back.
@@ -44,7 +45,7 @@ function cutaway(live){
   }};
   scene.onAfterRender=(r,s,camera)=>{if(bent&&camera===bent){if(direct)r.renderBufferDirect=direct;direct=null;bent=null;own.cut=null;own.open(false);camera.updateProjectionMatrix()}};
 }
-export function worksFinaleCamera(camera,d,player,time){
+export function worksFinaleCamera(camera,d,player,time,pulse=0){
   const A=d.works?.chase?.arena;
   if(!finale||!A)return;
   finale.cut=null;
@@ -53,6 +54,12 @@ export function worksFinaleCamera(camera,d,player,time){
   // Leave out only what is between this lens and the corridor: the slab, or the cladding while passing through it.
   const m=d.works.chase,x=camera.position.x-d.origin-d.works.site.dx;
   const live=(m.state==='chase'||m.state==='grab'&&!m.leash)&&x>142.3&&x<160;
+  // The corridor replaces the follow transform (including its hit
+  // pulse). Apply that same decaying kick here, after the final aim.
+  if(pulse&&m.state==='chase'&&(m.lunge?.hit||m.drop>=.87&&m.drop<1.03||m.kick?.hit&&!m.kick.rest)){
+    camera.translateY(.12*pulse*Math.cos(64*time));
+    camera.translateZ(-.18*pulse);
+  }
   if(live){
     cutaway(finale.live);finale.lens=camera;
     const ox=d.origin+d.works.site.dx;
@@ -118,12 +125,22 @@ function corridorOrFinale(camera,d,player,time){
       const k=clearArm(d,from,to,pad);
       if(k<1)X=from.x-x0+(stop-(from.x-x0))*k;
     }
-    const tilt=.558+.884*bay;
+    // Lead the escape on the same west axis. Keep the foot and the
+    // runner in shot even if he hesitates, then ease back to follow.
+    const opening=handover?1:corridor?1-ease((m.t-1.29)/.98):0;
+    const high=1-ease((m.drop-.23)/.57);
+    if(opening){
+      const lead=102.2+6.1*ease(((handover?0:m.t)+.08)/.74);
+      X+=Math.max(0,lead-X)*opening;
+      Y+=(28.65-Y)*high*opening;
+      Z+=(-11.7-1.98*high-Z)*opening*.88;
+    }
+    const tilt=.558+.884*bay-opening*(.044+.106*high+.884*bay);
     camera.position.set(x0+X,Y,z0+Z);
     qFrame.setFromEuler(padCam.rotation.set(-(tilt+(finale.aim-tilt)*end),Math.PI/2,0,'YXZ'));
     camera.quaternion.copy(qFrame);
     // Keep west up on screen while sighting into recesses from the aisle.
-    if(end<1)camera.rotateY(Math.atan2(finale.lateral-Z,Math.hypot(X-x,Y-20.8))*(1-end));
+    if(end<1)camera.rotateY(Math.atan2(finale.lateral-Z,Math.hypot(X-x,Y-20.8))*(1-end)*(1-opening));
     {const f=normal+(2*Math.atan(half)/deg-normal)*end;if(Math.abs(camera.fov-f)>1e-4){camera.fov=f;camera.updateProjectionMatrix()}}
     if(corridor)return;
   }
@@ -336,7 +353,7 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
   // ---------- v0.415 arena finale: the demo service bay on the arena pad frame ----------
   const A2=M.arena;
   const frame2=group(live,0,0,A2?w.breach.finale.ZC:0);frame2.rotation.y=Math.PI/2;frame2.name='Arena coolant frame';
-  const kit={loaded:false,burst:false,get shutter(){return A2.rail.grate<1}};
+  const kit={loaded:false,get shutter(){return A2.rail.grate<1}};
   const bay=A2?serviceBay(frame2,A2.st,null,kit):null;
   finale={frame2,live};
   finale.open=wallCutaway(live);
@@ -364,19 +381,7 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
     }
   }
   // ---------- guard-room door burst ----------
-  const door=w.arena,dx0=door.x-d.origin-w.site.dx,dz0=door.z-w.site.dz,dw=door.d,dh=door.h-(door.h-door.thickness);
-  const shards=[];
-  for(let i=0;i<8;i++){
-    const g=group(live,dx0,0,dz0);
-    const sw=dw/2,sh=(door.h-20)/4;
-    box(g,navy,0,0,0,.5,sh*.95,sw*.95);
-    for(let k=0;k<3;k++)box(g,k%2?black:yellow,.27,-sh*.3+k*sh*.3,0,.04,sh*.28,sw*.9);
-    bake(g);g.visible=false;
-    shards.push({g,ox:0,oy:20+sh*(i>>1)+sh/2,oz:(i%2?1:-1)*sw/2,vx:5+((i*7)%5),vy:2+(i%4)*1.3,vz:((i*3)%5-2)*.9,spin:(i%3-1)*6+2,sh});
-  }
-  const hinge=group(live,dx0+.4,0,dz0);hinge.visible=false;
-  for(const s of [-1,1]){box(hinge,navyDark,0,24,s*(dw/2-.1),.3,2.2,.25).rotation.y=s*.7;box(hinge,yellow,.1,28.5,s*(dw/2-.1),.3,1.4,.22).rotation.y=-s*.5}
-  bake(hinge);
+  const updatePortal=breachPortal(live,finish);
   // ---------- hinged rail-edge grating (transparent, framed) ----------
   const panelFrames=new Map();
   const panels=B.panels.map(b=>{
@@ -440,16 +445,28 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
   vessel.name='Oil body';
   const oilLabel=sign(vessel,'OIL',.56,.245,'#ffb515','#102033');
   oilLabel.position.set(.24,-.301,1.018);
+  // A short red lens outboard of the two top feed couplings.
+  const warning=group(vessel,.49,1.61,.34);
+  part(warning,new T.CylinderGeometry(.177,.195,.21,16),0x253345,0,0,0);
+  const red=new T.MeshStandardMaterial({color:0x950817,emissive:0xff0903,roughness:.25});
+  part(warning,new T.CapsuleGeometry(.141,.135,4,16),red,0,.19,0);
   const fallback=group(vessel);
   part(fallback,new T.CapsuleGeometry(.89,1.83,6,24),0xffebba,0,0,0);
   for(const y of [-.88,.88])part(fallback,new T.CylinderGeometry(.96,.96,.23,24),yellow,0,y,0);
+  // Keep the same rim and cable seats while the reservoir is loading.
+  const guides=group(clamps);
+  part(fallback,new T.CylinderGeometry(.606,.606,.24,24),0x253345,0,-1.783,0);
+  for(const z of [-.254,.254]){
+    part(fallback,new T.CylinderGeometry(.11,.14,.54,12),0x253345,0,1.91,z);
+    part(guides,new T.CylinderGeometry(.17,.17,.76,12),0x253345,2.5,3.05,z);
+  }
   let seam,rupture,intact;
   parkAsset('Reservoir',root=>{
     const body=root.getObjectByName('Reservoir'),hanger=root.getObjectByName('Saddles');
     seam=root.getObjectByName('Split');rupture=root.getObjectByName('Blown');
     if(!body||!hanger||!seam||!rupture)return;
     intact=body;vessel.add(body,seam,rupture);clamps.add(hanger);fallback.visible=false;
-    body.castShadow=true;
+    guides.visible=false;body.castShadow=true;
   },'0.583.0-dev');
   // Continuous sleeves. Reuse the rings, normals and centreline on each
   // change of pose, including a reset directly to the spent tank.
@@ -469,8 +486,7 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
   const shoe=part(tank,new T.CircleGeometry(1.1,28),new T.MeshBasicMaterial({
     color:0x101627,transparent:true,opacity:.27,depthWrite:false}),0,20.033,0);
   shoe.rotation.x=-Math.PI/2;
-  const a0=new T.Vector3(),a1=new T.Vector3(),a2=new T.Vector3(),a3=new T.Vector3();
-  const path=new T.CubicBezierCurve3(a0,a1,a2,a3);
+  const socket=new T.Vector3(),guide=new T.Vector3(),outlet=new T.Vector3(),inlet=new T.Vector3();
   const radial=new T.Vector3(),cross=new T.Vector3(),tangent=new T.Vector3();
   const rings=Array.from({length:sides+1},(_,k)=>{
     const a=k*2*Math.PI/sides;
@@ -494,41 +510,69 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
     }
     position.needsUpdate=normal.needsUpdate=true;
   }
-  let lastDrop;
-  function poseTank(t,returnZ=0){
+  // Centre height with the low rim on deck after both rotations.
+  const foot=1.903,footRadius=.606;
+  function seatY(rot,lean){
+    const c=Math.cos(rot)*Math.cos(lean);
+    return 20+foot*c+footRadius*Math.sqrt(Math.max(0,1-c*c));
+  }
+  const tip=.145,trail=.13,peak=.33,rest=.215;
+  const skip=.275,second=.15,check=.225;
+  function rock(dt){
+    if(dt<check)return peak-(peak+trail)*(1-dt/check)**2;
+    if(dt>=skip+second)return rest;
+    // Start the return at zero angular speed and brake on the last tap.
+    const age=dt-check;
+    const swing=Math.exp(-6*age)*(Math.cos(22*age)+6/22*Math.sin(22*age));
+    return rest+(peak-rest)*swing*ease((skip+second-dt)/.085);
+  }
+  const touchY=seatY(-tip,-trail),skipY=seatY(0,rock(skip)),restY=seatY(0,rest);
+  let lastDrop,lastPitch,lastLift;
+  function poseTank(t,returnZ,pitch,lift){
     // The outer edge of the port-side lug carries the load for another
     // 120 ms. Rotate around its actual seat before the second pin shears.
     const release=.12,hit=.87,dt=Math.max(0,t-hit),free=hit-release;
     const q=Math.min(1,Math.max(0,(t-release)/free));
-    const pivot=.103,tip=.096,foot=1.903,rim=.606;
+    const pivot=.114,touchX=.14;
     const a=pivot*Math.min(1,t/release)**2;
     const startX=.991*(1-Math.cos(a))+1.104*Math.sin(a);
     const startY=29+1.104*(1-Math.cos(a))-.991*Math.sin(a);
-    const touchX=rim*(1-Math.cos(tip))+foot*Math.sin(tip);
-    const touchY=20+foot*Math.cos(tip)+rim*Math.sin(tip);
     const spin=2*pivot/release;
     const vx=spin*(.991*Math.sin(a)+1.104*Math.cos(a));
     const vy=spin*(1.104*Math.sin(a)-.991*Math.cos(a));
-    // Parabolic descent, carrying the release velocity. The broken saddle
-    // kicks the shell clear of the header while the lines check lateral travel.
+    // Carry the pivot velocity into free fall. The base swings out from
+    // under the header first. The crown trails it until the lines check.
     const turn=a+spin*free*q+(Math.PI/2-tip-pivot-spin*free)*q*q;
     let rot=turn-Math.PI/2;
     let x=startX+(touchX-startX)*q*q+vx*free*q*(1-q)**3;
     let y=startY+vy*free*q+(touchY-startY-vy*free)*q*q;
     const z=-1.51*(1-ease(q/.39))+.087*Math.sin(Math.PI*q)**2+
       (S.barrelZ+15.62)*ease((q-.22)/.78)+returnZ;
+    let lean=-.21*ease((q-.32)/.51)+(.21-trail)*Math.max(0,(q-.83)/.17)**2;
+    let hop=0;
     if(t>=hit){
-      // Roll over the first rim contact, rock once on the opposite edge,
-      // then sit flat. Never lift the shoe off the deck after touchdown.
-      const roll=Math.min(1,dt/.066),settle=Math.min(1,Math.max(0,(dt-.066)/.185));
-      rot=-tip*(1-roll)*(1-.36*roll)+.021*4*settle*(1-settle);
-      const edge=rot>0?-rim:rim;
-      x=edge*(1-Math.cos(rot))-foot*Math.sin(rot);
-      y=20+foot*Math.cos(rot)-edge*Math.sin(rot);
+      // The leading rim kicks up. Carry through vertical, then arrest
+      // the swing on the opposite edge. Both skips use deck gravity.
+      const u=Math.min(1,dt/skip),v=Math.min(1,Math.max(0,(dt-skip)/second));
+      lean=rock(dt);
+      const unwind=Math.max(0,1-dt/.18)**2;
+      rot=-tip*unwind;
+      x=touchX*unwind;
+      // Fly the centre of mass between contact heights. The changing
+      // support radius must not accelerate the shell in midair.
+      const base=touchY+(skipY-touchY)*u+(restY-skipY)*v;
+      hop=10.5*(skip*skip*u*(1-u)+second*second*v*(1-v))+base-seatY(rot,lean);
+      // Stay over the collider. An early rupture takes up the remaining
+      // motion and restores the kick datum before entering the gap.
+      const held=1-ease(-returnZ/1.15);
+      rot*=held;x*=held;hop*=held;
+      lean=.105+(lean-.105)*held+pitch;
+      y=seatY(rot,lean)+hop+lift;
     }
-    vessel.position.set(x,y,z);vessel.rotation.z=rot;
+    vessel.position.set(x,y,z);vessel.rotation.set(lean,0,rot);
     vessel.updateMatrix();
-    shoe.position.z=z;shoe.visible=q>.60;shoe.material.opacity=.33*ease((q-.60)/.4);
+    shoe.position.set(x+foot*Math.sin(rot),20.033,z-foot*Math.sin(lean)*Math.cos(rot));
+    shoe.visible=q>.60;shoe.material.opacity=.33*ease((q-.60)/.4)*(1-1.8*(lift+hop));
     pins.visible=t>0;
     if(pins.visible){
       for(let i=0;i<4;i++){
@@ -542,29 +586,24 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
       }
       pins.instanceMatrix.needsUpdate=true;
     }
-    // Material pays through the two fixed ceiling guides. Leave a service
-    // bend at the couplings, draw it out, then let the lower spans sag.
+    // Pay out through the fixed guides. Only the short ferrules turn
+    // with their fittings. Pull the free span straight as the pins let go.
+    const slack=.17*(1-ease(q/.38));
     for(let i=0;i<2;i++){
-      const s=i*2-1,r=s*.254,feed=hoses[i];
-      const draw=ease((q-.32)/.68),deployed=ease((q-.32)/.55);
-      const tail=Math.exp(-4.8*dt)*(1-ease((dt-.72)/.25));
-      const load=draw*(1-ease(dt/.24));
-      const lag=tail*Math.sin((14-s*1.8)*dt);
-      a0.set(0,2.165,r).applyMatrix4(vessel.matrix);
-      a1.set(0,2.165+1.09-.56*deployed,r).applyMatrix4(vessel.matrix);
-      a3.set(2.5,31.74,-1.51+r);
-      a2.copy(a3);a2.y-=1.38+1.9*draw;
-      a2.x+=.35*(1-deployed);
-      const belly=(.45-.22*s)*draw-.51*load+.22*lag;
-      for(let j=0;j<=feedSteps;j++){
-        const u=j/feedSteps,p=path.getPoint(u,feed.points[j]);
-        const mid=16*u*u*(1-u)*(1-u);
-        p.x+=mid*(s*.49*Math.sin(Math.PI*q)**2+belly*(1.27-.65*u)-s*.19*(1-draw));
-        p.z+=mid*(.11*lag+.13*s*draw);
-        // Lead both hoses behind the retracted grate before they rise
-        // past its edge. Keep the lower section in front of the header.
-        const bend=Math.max(25.12,a0.y);
-        p.z+=(a3.z-p.z)*ease((p.y-bend)/(Math.max(28.97,bend+1.02)-bend));
+      const r=(2*i-1)*.254,feed=hoses[i],p=feed.points;
+      socket.set(0,2.165,r).applyMatrix4(vessel.matrix);
+      guide.set(2.5,31.74,-1.51+r);
+      outlet.set(0,2.165+.12,r).applyMatrix4(vessel.matrix);
+      inlet.copy(guide);inlet.y-=.11;
+      p[0].copy(socket);p[feedSteps].copy(guide);
+      p[1].lerpVectors(socket,outlet,.65);
+      p[feedSteps-1].lerpVectors(guide,inlet,.7);
+      // Tuck the first and last free rings closer to the fittings.
+      const inset=1.65;
+      for(let j=2;j<=feedSteps-2;j++){
+        const u=(j-inset)/(feedSteps-2*inset);
+        p[j].lerpVectors(outlet,inlet,u);
+        p[j].x+=slack*4*u*(1-u);
       }
       sleeve(feed);
     }
@@ -649,10 +688,15 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
     const t=M.drop;
     const pose=Math.min(1.86,Math.max(0,t));
     const dz=B.reservoir.z-w.site.dz-S.barrelZ;
-    if(lastDrop!==pose||previousReturn!==dz){
-      poseTank(pose,dz);lastDrop=pose;previousReturn=dz;
+    const pitch=B.done?0:M.kick?.pitch||0,lift=B.done?0:M.kick?.lift||0;
+    if(lastDrop!==pose||previousReturn!==dz||lastPitch!==pitch||lastLift!==lift){
+      poseTank(pose,dz,pitch,lift);
+      lastDrop=pose;previousReturn=dz;lastPitch=pitch;lastLift=lift;
     }
     const spent=B.done||st.oil.phase!=='ready';
+    const flash=!spent&&t>=0?1-ease(((t+.43)%.62-.13)/.095):0;
+    red.emissiveIntensity=.06+2.6*flash;
+    halo.visible=flash>0;halo.material.opacity=.8*flash;
     peel(spent);impact();landings();
     const start=(t-1.36)%2.12;
     leak.visible=!spent&&t>=1.36&&start<.52;
@@ -661,7 +705,9 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
     for(let i=0;i<10;i++){
       const a=start-.015*i;if(a<0||a>.37)continue;
       const r=(.038+.018*Math.cos(7*i))*(1-ease((a-.25)/.12));
-      dummy.position.set(-.44-a*(1.4+.45*Math.cos(11*i)),21.674+a*(1.7+.84*Math.sin(i)-11*a),vessel.position.z+.855+a*2.6);
+      dummy.position.set(-.44,-.229,.855).applyMatrix4(vessel.matrix);
+      dummy.position.x-=a*(1.4+.45*Math.cos(11*i));
+      dummy.position.y+=a*(1.7+.84*Math.sin(i)-11*a);dummy.position.z+=a*2.6;
       dummy.quaternion.setFromUnitVectors(up,axis.set(-1.4,1.7-22*a,2.6).normalize());
       dummy.scale.set(r,r*2.47,r);dummy.updateMatrix();
       leak.setMatrixAt(leak.count++,dummy.matrix);
@@ -681,6 +727,9 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
   grad.addColorStop(0,'white');grad.addColorStop(1,'rgba(255,255,255,0)');ctx.fillStyle=grad;ctx.fillRect(0,0,48,48);
   glow.material.map=new T.CanvasTexture(c);glow.material.needsUpdate=true;glow.scale.setScalar(1.07);glow.position.set(0,2.49-breakerDrop,.17);
   decoy.add(glow);glow.visible=false;
+  const halo=new T.Sprite(glow.material.clone());
+  halo.material.color.setHex(0xff1005);halo.scale.setScalar(.96);
+  halo.position.set(.15,.24,.06);warning.add(halo);
   let lens;
   loadBreakerBox(root=>{
     fitBreaker(root);
@@ -737,10 +786,16 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
       // The luminous liquid and sight glass stay out of the opaque depth pass.
       o.castShadow=['ColdLine','Outlet','Cap'].includes(id);
       if(o.castShadow)o.receiveShadow=true;
-      if(['Beacon','Liquid','Sight'].includes(id)){
+      if(['Beacon','Sight'].includes(id)){
         o.material=new T.MeshBasicMaterial({vertexColors:true});
       }
     }
+    // Both sides and the moving leaf are already fitted, even before this load.
+    nodes.Portal.removeFromParent();nodes.Door.removeFromParent();
+    // WorksBreach combines the old target and supply in ColdLine. Keep
+    // the east run up to the new bulkhead, leaving the cached GLB intact.
+    fitCoolantMain(nodes.ColdLine);
+    nodes.Liquid.removeFromParent();
     Object.assign(kit,nodes,{loaded:true});kit.fallback.visible=false;
     kit.Decoy.visible=kit.Beacon.visible=false;kit.Outlet.position.y=1.15;
     live.userData.forged=true;live.add(root);
@@ -751,10 +806,6 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
     cabinet(time,burst);
     oilSystem();
     if(kit.loaded){
-      const intact=!B.doorOpen;
-      kit.Door.visible=intact;
-      kit.Liquid.visible=!kit.burst;
-      kit.Liquid.material.color.setScalar(1.12+.18*Math.sin(4*time));
       // Hinged endcap swings out of the bore before the real ejection.
       // Keep the original crawler knock-off, using its own authored trajectory.
       kit.Cap.visible=true;
@@ -814,21 +865,10 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
     updateKit(time);
     fx.root.visible=st.active&&M.state!=='idle';
     if(fx.display&&(st.boss.mode==='dormant'||A2.state==='wait')){fx.display.faceOpen.value=.18;fx.display.faceColor.value.setHex(0x6a5a30)}
-    // Door: shards fly from the frame on the burst, settle on the deck and fade; bent hinges remain.
-    hinge.visible=!!B.doorOpen;
-    if(M.state==='breach'&&burstAge==null)burstAge=0;
-    if(burstAge!=null)burstAge+=dt;
     if(!B.doorOpen)burstAge=null;
-    for(const [i,sh] of shards.entries()){
-      const a=burstAge;
-      sh.g.visible=a!=null&&a<3.2;
-      if(!sh.g.visible)continue;
-      const t=Math.min(a,1.1);
-      const y=Math.max(20+.25,sh.oy+sh.vy*t-7*t*t);
-      sh.g.position.set(dx0+sh.vx*t*.9,y,dz0+sh.oz+sh.vz*t);
-      sh.g.rotation.set(sh.spin*t*.4,sh.spin*t,i%2?.9*ease(t):-.6*ease(t));
-      sh.g.scale.setScalar(1-ease((a-2.4)/.8));
-    }
+    else if(M.state==='breach')burstAge=M.t;
+    else if(burstAge!=null)burstAge+=dt;
+    updatePortal(B.doorOpen,burstAge);
     // Grating panels follow the shared panel state exactly (collision switches at t=1 in greybox).
     for(const p of panels){
       const t=p.b.t;
@@ -887,9 +927,9 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
       }
     }
     scrapes.count=n;if(n)scrapes.instanceMatrix.needsUpdate=true;
-    // Grab: four telescoping sleeves slide out along elbow→wrist; the stock piston rod is hidden meanwhile.
+    // Grab or opening strike: four telescoping sleeves slide out along elbow→wrist; the stock piston rod is hidden meanwhile.
     const art=fx.crawler;
-    const g=M.grab;
+    const g=M.grab||M.lunge;
     if(art&&!stages){
       stages=art.arms.map(a=>stageGeo.map((geo,i)=>{const m=new T.Mesh(geo,stageMat[i]);m.visible=false;m.castShadow=true;a.rod.parent.add(m);return m}));
     }
@@ -910,4 +950,18 @@ export function worksChaseView(live,d,finish,{nozzle,rim}={}){
       });
     }
   };
+}
+
+// The original port ends at x=170.22. Only the longitudinal pipe and
+// its two rails cross the cut, with straight spans between end rings.
+function fitCoolantMain(mesh){
+  const geo=mesh.geometry.clone(),p=geo.attributes.position,idx=geo.index;
+  const cut=170.55,keep=[];
+  for(let i=0;i<(idx?idx.count:p.count);i+=3){
+    const a=idx?idx.getX(i):i,b=idx?idx.getX(i+1):i+1,c=idx?idx.getX(i+2):i+2;
+    if(Math.max(p.getX(a),p.getX(b),p.getX(c))>cut)keep.push(a,b,c);
+  }
+  for(let i=0;i<p.count;i++)if(p.getX(i)<cut)p.setX(i,cut);
+  geo.setIndex(keep);
+  mesh.geometry=geo;
 }

@@ -1,18 +1,19 @@
 // Ride-only wayside sound: places the cart passes and the iron under it.
 // Every cue is a bounded one-shot keyed to a survey metre. No beds, no timers.
 export const waysideSamples = [
-  'pick_far', 'rail_click_a', 'rail_click_b', 'trestle_knock', 'falls_wash', 'wood_groan',
-  'engine_chug', 'drip_a', 'drip_b', 'wood_creak', 'cart_rattle'
+  'astra_pickaxe_echo', 'astra_falls', 'astra_hoist', 'astra_seep', 'astra_timber_creak',
+  'rail_click_a', 'rail_click_b', 'trestle_knock', 'wood_groan', 'cart_rattle'
 ];
-// Gain at full level, and the distance in metres within which it holds.
+// Restore the normalized cues at their original bed levels, accounting
+// for the .882 gain of the existing wheel bus below threshold.
 const kinds = {
-  pick: { names: ['pick_far'], gain: .85, reach: 16 },
-  falls: { names: ['falls_wash'], gain: .6, reach: 20 },
-  chug: { names: ['engine_chug'], gain: .6, reach: 13 },
-  drip: { names: ['drip_a', 'drip_b'], gain: .55, reach: 9 },
-  creak: { names: ['wood_creak'], gain: .55, reach: 6 },
-  groan: { names: ['wood_groan'], gain: .6 },
-  rattle: { names: ['cart_rattle'], gain: .42 }
+  pick: { names: ['astra_pickaxe_echo'], gain: .157, reach: 16 },
+  falls: { names: ['astra_falls'], gain: .116, reach: 20 },
+  chug: { names: ['astra_hoist'], gain: .134, reach: 13 },
+  drip: { names: ['astra_seep'], gain: .061, reach: 9 },
+  creak: { names: ['astra_timber_creak'], gain: .136, reach: 6 },
+  groan: { names: ['wood_groan'], gain: .12 },
+  rattle: { names: ['cart_rattle'], gain: .10 }
 };
 // [cue metre, kind, source metre, source offset]. Positive offsets are rider's
 // right. Sources mirror minecart-geometry.js. Kinds without one ride the cart.
@@ -88,13 +89,13 @@ export function createWayside(ctx, rail, voice) {
     if (index > 0 && before.s + .65 < metre) {
       const which = index * 7 % 5;
       if (which < 3) play('click', which < 2 ? 'rail_click_a' : 'rail_click_b',
-        .95 + index % 4 * .03, { gain: .17 + .15 * k });
+        .95 + index % 4 * .03, { gain: .04 + .03 * k });
       if (!(index % 2) && trestles.some(([a, b]) => metre >= a && metre <= b))
-        play('knock', 'trestle_knock', .93 + index % 5 * .03, { gain: .24 + .16 * k });
+        play('knock', 'trestle_knock', .93 + index % 5 * .03, { gain: .06 + .04 * k });
     }
     // Wheels through the switch points and the closing frog.
     for (const e of rail.turnouts) for (const mark of [e.at - 64, e.join])
-      if (before.s < mark && r.s >= mark) play('click', 'rail_click_b', .88, { gain: .34 });
+      if (before.s < mark && r.s >= mark) play('click', 'rail_click_b', .88, { gain: .08 });
   }
   // Keep each source where it stands while the cart moves by.
   function follow(r) {

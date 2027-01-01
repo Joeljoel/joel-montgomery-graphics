@@ -1,6 +1,6 @@
 import {coat,finishBatch} from './enemy-finishes.js?v=0.386.0-dev';
-import {parkAsset} from './park-assets.js?v=0.1630.0-dev';
-import {animateRobot} from './animation.js?v=0.1630.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1731.0-dev';
+import {animateRobot} from './animation.js?v=0.1731.0-dev';
 import {finish} from './lighting.js';
 import {glbFace,proceduralVisor} from './enemy-face.js?v=0.323.0-dev';
 import * as T from './vendor/three.module.min.js';
@@ -1197,7 +1197,7 @@ function patrolShell(source,paint){
 
 // Immutable starter warning geometry; retain independent materials and poses.
 let patrolStarterRing,patrolStarterPoint;
-export function patrol(scene,kind,starter=false,costume,authored=true,paint='purple'){
+export function patrol(scene,kind,starter=false,costume,authored=true,paint='purple',immutableLeaves=false){
   const root=group(scene);root.name="Patrol";
   const torso=group(root);
   const guard=kind==='armour'||kind==='bulwark',flyer=kind==='flyer';
@@ -1239,6 +1239,13 @@ export function patrol(scene,kind,starter=false,costume,authored=true,paint='pur
     patrolShell(parts,paint).forEach((part,i)=>{
       (pivots[i]??torso).add(part);
       if(flyer&&i===1){rotor=part;rotor.position.y=.872}
+      // Standard gameplay never rewrites these locals after mount. The
+      // cinematic Patrol callers can scatter their own chassis parts.
+      if(immutableLeaves)part.traverse(mesh=>{
+        if(mesh===rotor||!mesh.isMesh||mesh.isSkinnedMesh||mesh.isInstancedMesh||mesh.children.length)return;
+        mesh.updateMatrix();
+        mesh.matrixAutoUpdate=false;
+      });
     });
     mounted=true;
   }

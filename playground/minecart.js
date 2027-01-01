@@ -6,7 +6,7 @@
   const clamp=(x,a=0,b=1)=>min(b,max(a,x));
   const ease=x=>(x=clamp(x),x*x*(3-2*x));
   const mix=(a,b,t)=>a+(b-a)*t;
-  const station=3132,end=station+156,approach=3068,paint=50,grace=4,hop=.72,load=.1;
+  const station=3132,end=station+globalThis.CanyonCrash.stationBack,approach=3068,paint=50,grace=4,hop=.72,load=.1;
   // Horizontal bearings and the vertical survey are independent. Long
   // sightlines over broken rails, reversing curves under the timber.
   const bends=[

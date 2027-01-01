@@ -1,7 +1,7 @@
 import * as T from './vendor/three.module.min.js';
 import {supportIndices} from './hub-salvage-support.js?v=0.905.0-dev';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
-import {parkAsset} from './park-assets.js?v=0.1630.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1731.0-dev';
 import {guest} from './plaza-guests.js?v=0.1517.0-dev&npc=1';
 import {dressers} from './staff-crew.js?v=0.1517.0-dev&npc=1';
 
@@ -32,11 +32,65 @@ export function hubSalvage(parent,d){
   const slots=state.sites.map((q,i)=>({q,i,whole:[],damage:null}));
   let kit=null,requested=false,trim,trimMask=-1;
   const cache=new Map(),supports=new Map();
+  // One immutable centered template per fragment name, independent of site,
+  // heading and tint. Keep geometry/mesh construction (including UUID draws)
+  // at its original point. Only the final per-wreck clones go to the GPU.
+  const templates=new Map(),ready=new WeakSet();
+  let preparation=null;
+  function* prepare(){
+    const v=new T.Vector3(),move=new T.Matrix4(),normal=new T.Matrix3();
+    let left=512;
+    for(const name of new Set(slots.flatMap(o=>fragments(o.i).map(f=>f[0])))){
+      const g=kit.getObjectByName(name).geometry,a=g.attributes;
+      if(Object.keys(a).join()!=='position,normal,color'||Object.keys(g.morphAttributes).length||
+         !g.index||g.groups.length||g.drawRange.start||g.drawRange.count!==Infinity||
+         !Object.values(a).every(b=>b.isBufferAttribute&&!b.normalized&&b.itemSize===3&&
+           b.count===a.position.count&&b.count>0&&b.count<=4096&&b.array instanceof Float32Array))continue;
+      const p=a.position.clone(),n=a.normal.clone(),tints=[];
+      const box=new T.Box3(),sphere=new T.Sphere();
+      for(let j=0;j<p.count;j++){
+        box.expandByPoint(v.fromBufferAttribute(p,j));
+        const c=a.color;
+        if(c.getX(j)>.95&&c.getZ(j)>.95&&c.getY(j)<.02)tints.push(j);
+        if(!--left){yield;left=512}
+      }
+      // Preserve both Float32 round trips, r160 normalizations and exact
+      // bounds. Do not publish an incomplete pass, even on a late install.
+      for(let pass=0;pass<2;pass++){
+        if(pass)move.setPosition(box.getCenter(v).negate());
+        else move.makeTranslation(0,-box.min.y,0);
+        normal.getNormalMatrix(move);
+        box.makeEmpty();
+        for(let j=0;j<p.count;j++){
+          v.fromBufferAttribute(p,j).applyMatrix4(move).toArray(p.array,j*3);
+          box.expandByPoint(v.fromBufferAttribute(p,j));
+          v.fromBufferAttribute(n,j).applyNormalMatrix(normal).toArray(n.array,j*3);
+          if(!--left){yield;left=512}
+        }
+      }
+      box.getCenter(sphere.center);
+      let radius2=0;
+      for(let j=0;j<p.count;j++){
+        radius2=Math.max(radius2,sphere.center.distanceToSquared(v.fromBufferAttribute(p,j)));
+        if(!--left){yield;left=512}
+      }
+      sphere.radius=Math.sqrt(radius2);
+      templates.set(name,{p,n,box,sphere,tints});
+    }
+  }
   function component(name,i){
     const key=name+':'+i;
     if(cache.has(key))return cache.get(key);
     let g;
-    if(kit){
+    const t=templates.get(name);
+    if(t){
+      const src=kit.getObjectByName(name).geometry,c=src.attributes.color.clone(),tint=new T.Color(pigments[i]);
+      for(const j of t.tints)c.setXYZ(j,tint.r,tint.g,tint.b);
+      g=new T.BufferGeometry();
+      g.setIndex(src.index).setAttribute('position',t.p).setAttribute('normal',t.n).setAttribute('color',c);
+      g.boundingBox=t.box;g.boundingSphere=t.sphere;
+      ready.add(g);cache.set(key,g);return g;
+    }else if(kit){
       g=kit.getObjectByName(name).geometry.clone();
       const c=g.attributes.color,tint=new T.Color(pigments[i]);
       for(let j=0;j<c.count;j++)if(c.getX(j)>.95&&c.getZ(j)>.95&&c.getY(j)<.02)
@@ -155,7 +209,12 @@ export function hubSalvage(parent,d){
       const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
       const mesh=piece(root,name,i,0,0,0);
       const src=mesh.geometry;let g=centered.get(src);
-      if(!g){g=src.clone();g.center();g.computeBoundingSphere();centered.set(src,g)}
+      if(!g){
+        g=src.clone();
+        if(ready.has(src))g.attributes.position.needsUpdate=g.attributes.normal.needsUpdate=true;
+        else {g.center();g.computeBoundingSphere()}
+        centered.set(src,g);
+      }
       mesh.geometry=g;
       mesh.scale.setScalar(scale);
       const from=new T.Vector3(x,y,z),origin=new T.Quaternion().setFromEuler(new T.Euler(rx,ry,rz,'YXZ'));
@@ -290,8 +349,12 @@ export function hubSalvage(parent,d){
         for(const o of slots)remove(o);
         for(const g of cache.values())g.dispose();
         cache.clear();kit=model;supports.clear();for(const name of names){const row=supportIndices(name,model.getObjectByName(name).geometry.attributes.position);if(row)supports.set(name,row)}
+        preparation=prepare();
       },'0.545.0-dev');
     }
+    // At most one bounded slice on a quiet update. No catch-up loop, timers,
+    // extra requests or waits. An early hit uses the original synchronous path.
+    if(preparation&&!state.mask&&preparation.next().done)preparation=null;
     const mask=(state.mask>>5)&3;
     if(trim&&mask!==trimMask){
       trimMask=mask;

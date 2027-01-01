@@ -55,7 +55,7 @@
   const minecartEnabled=()=>!!(audible()&&!muted&&volumes.sound&&!openingAudio);
   function minecartScope(near,run){
     if((near||run)&&minecartEnabled()&&!minecartImport){
-      minecartImport=import('./minecart-sfx.js?v=0.1630.0-dev').then(m=>{
+      minecartImport=import('./minecart-sfx.js?v=0.1731.0-dev&astra=1').then(m=>{
         minecartBank=m.createMinecartSfx(ctx,bus,globalThis.CanyonRail,globalThis.CanyonCrash,minecartEnabled);
       }).catch(()=>{});
     }
@@ -117,7 +117,7 @@
   function openSongs(){
     if(songState||!ctx||hushed&&!canyonActive)return;
     songState='loading';
-    import('./park-score.js?v=canyon-intro-2&sting=1&ride=1482&minecart=1&score5=1&mineClock=1&mineMix=1').then(m=>m.parkScore(ctx,liftMix.park,{fetcher:(...args)=>globalThis.joelTitle?.fetchScore?globalThis.joelTitle.fetchScore(...args):fetch(...args)})).catch(()=>null).then(s=>{
+    import('./park-score.js?v=canyon-intro-2&sting=1&ride=1482&minecart=5&score5=1&mineClock=3&mineMix=3').then(m=>m.parkScore(ctx,liftMix.park,{fetcher:(...args)=>globalThis.joelTitle?.fetchScore?globalThis.joelTitle.fetchScore(...args):fetch(...args)})).catch(()=>null).then(s=>{
       songs=s;songState=s?'ready':'absent';
       if(s&&openingAudio)s.warmOpening();
       if(s&&canyonWanted&&!muted)s.warmCanyon();
@@ -212,7 +212,7 @@
   }
   function openBank(){
     if(!ctx||hushed||bank||openingBank||unavailable||typeof fetch!=='function')return;
-    openingBank=import('./park-sound.js?v=0.1437.0-dev').then(m=>{
+    openingBank=import('./park-sound.js?v=0.1731.0-dev').then(m=>{
       bank=m.parkSound(ctx,bus,scoreBus);bank.onScrub=(level,length)=>songs?.duck(level,length);if(legacy()&&openingAudio)bank.warmOpeningBattle();bank.prewarmHop();
     }).catch(()=>{unavailable=true}).finally(()=>{openingBank=null});
   }

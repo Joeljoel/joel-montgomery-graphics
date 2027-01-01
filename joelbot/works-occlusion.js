@@ -29,6 +29,36 @@ const rigid=Symbol.for('joelbot.occlusionRigid');
 // Explicitly certified rigid room/art meshes only. Keep Three's original
 // sphere test, then reject the entire conservative world box if it misses
 // the same camera (including shadow cameras). No visibility/LOD changes.
+// Explicitly registered dynamic instances only: use an independent bound,
+// never overwrite the renderer-owned sorting sphere (transparent depth order).
+const exactInstances=new WeakMap();let exactInstancesInstalled=false;
+export function registerExactInstanceFrustum(o){
+  const g=o.geometry,p=g.attributes.position,m=o.material,mat=o.instanceMatrix;
+  const c={g,p,m,mat,count:o.count,pv:p.version,version:-1,box:new T.Box3()};
+  exactInstances.set(o,c);
+  if(!exactInstancesInstalled){
+    exactInstancesInstalled=true;const prior=T.Frustum.prototype.intersectsObject;
+    const world=new T.Box3();
+    T.Frustum.prototype.intersectsObject=function(mesh){
+      const b=exactInstances.get(mesh);if(!b)return prior.call(this,mesh);
+      // Original frustumCulled=false, so every uncertainty fails open.
+      // Let Three seed its original lazy sort sphere before any rejection.
+      if(globalThis.__wardenExactInstanceBounds===false||!mesh.boundingSphere||
+         mesh.geometry!==b.g||b.g.attributes.position!==b.p||b.p.version!==b.pv||
+         mesh.material!==b.m||mesh.instanceMatrix!==b.mat||b.mat.version!==b.version||mesh.count!==b.count||
+         Object.keys(b.g.morphAttributes).length||Array.isArray(b.m)||b.m.displacementMap||
+         b.m.onBeforeCompile!==T.Material.prototype.onBeforeCompile||mesh.customDepthMaterial||mesh.customDistanceMaterial||
+         mesh.castShadow||b.box.isEmpty())return true;
+      world.copy(b.box).applyMatrix4(mesh.matrixWorld).expandByScalar(.02);
+      if(!Number.isFinite(world.min.x+world.min.y+world.min.z+world.max.x+world.max.y+world.max.z))return true;
+      return this.intersectsBox(world);
+    };
+  }
+  return local=>{
+    c.box.copy(local);c.version=mat.version;
+    o.frustumCulled=true;
+  };
+}
 const tightBoxes=new WeakMap();
 let tightInstalled=false;
 export function tightStaticFrustum(mesh,cellBounds=false){
@@ -225,6 +255,84 @@ function coveredStream(r,o,g,m){
     m.onBeforeCompile===T.Material.prototype.onBeforeCompile&&
     r.inside.containsBox(streamBox.copy(s.local).applyMatrix4(o.matrixWorld));
 }
+// Pump Hall. Each quad is two front-facing triangles in the opaque shell.
+// Whole index offset, then cell name and index offset for each half. The
+// west return and the plinth both straddle cell boundaries.
+// The offsets are local to the v1666 shell. Wall bounds include the
+// +320 park translation. Keep 10 cm inside every verified edge.
+const hallFaces=[
+  [15864,'1,1',18,'1,0',162, {x:374,z0:30.5,z1:48.5,y0:-8,y1:20}],
+  [19512,'1,0',270,'1,0',273,{x:389,z0:12,z1:38,y0:0,y1:20}],
+  [19656,'1,1',120,'1,1',123,{x:399,z0:48,z1:64,y0:0,y1:29}],
+  [19752,'2,0',33,'3,0',51,  {z:28,x0:389,x1:477,y0:0,y1:20}]
+].map(([at,a,i,b,j,f])=>{
+  const {x,z,x0,x1,z0,z1,y0,y1}=f;
+  const left=x===undefined?[x0-320,z]:[x-320,z1],right=x===undefined?[x1-320,z]:[x-320,z0];
+  const A=[left[0],y1,left[1]],B=[left[0],y0,left[1]],C=[right[0],y1,right[1]],D=[right[0],y0,right[1]];
+  const wall=x===undefined?{z,x0:x0+.1,x1:x1-.1}:{x,z0:z0+.1,z1:z1-.1};
+  return {at,a,i,b,j,first:[...A,...B,...C],second:[...B,...D,...C],wall:{...wall,y0:y0+.1,y1:y1-.1}};
+});
+function hallTriangle(g,start,xyz){
+  if(!g)return false;
+  const p=g.attributes.position.array,ix=g.index.array;
+  for(let k=0;k<9;k++)if(p[ix[start+Math.floor(k/3)]*3+k%3]!==xyz[k])return false;
+  return true;
+}
+// Read r160's completed list on the first eligible draw, after any chase
+// near-plane edit. Never infer a solid from a collision box or a missing cell.
+function hallCover(r,s,c){
+  const e=c.projectionMatrix.elements,eye=c.position;
+  if(T.REVISION!=='160'||!c.isPerspectiveCamera||c.isArrayCamera||c.parent||c.scale.x!==1||c.scale.y!==1||c.scale.z!==1||
+     c.near!==.06||c.far!==235||c.aspect>3||c.fov>100||c.zoom!==1||
+     e[2]||e[3]||e[6]||e[7]||e[11]!==-1||e[15]||Math.abs(e[8])>1||Math.abs(e[9])>1||
+     e[10]!==-(235+.06)/(235-.06)||e[14]!==-2*235*.06/(235-.06)||s.overrideMaterial||
+     r.xr.isPresenting||r.getRenderTarget()||r.clippingPlanes.length||
+     r.capabilities.precision!=='highp'||r.capabilities.logarithmicDepthBuffer)return null;
+  const list=r.renderLists?.get(s,0);
+  if(!list||list.transmissive.length)return null;
+  let whole;
+  const cells=Object.create(null);
+  for(let k=0;k<list.opaque.length;k++){
+    const {object:o,geometry:g,material:m,group}=list.opaque[k];
+    if(!m.isMeshPhongMaterial||!o.userData.fixedSun)continue;
+    const full=o.name==='Sandstone · Basin Plaza rock banking and wave toes';
+    if(!full&&o.parent?.name!=='Basin sandstone cell')continue;
+    const p=g.attributes.position;
+    // This Phong variant only cuts the Summit bore and the west mine
+    // socket, both outside the four rectangles. Other finishes fall back.
+    if(group||o.constructor!==T.Mesh||o.onBeforeRender!==T.Object3D.prototype.onBeforeRender||
+       m.onBeforeRender!==T.Material.prototype.onBeforeRender||o.geometry!==g||o.material!==m||
+       !m.customProgramCacheKey().endsWith('|splash-sandstone-2|gap-silt-1-summit-crossing|west-socket|meadow-10272890')||
+       !m.visible||m.transparent||m.opacity!==1||m.side!==T.FrontSide||m.wireframe||m.precision||
+       m.alphaTest||m.alphaHash||m.alphaToCoverage||m.displacementMap||m.clippingPlanes?.length||
+       !m.depthTest||!m.depthWrite||!m.colorWrite||m.depthFunc!==T.LessEqualDepth||
+       m.stencilWrite||m.polygonOffset||m.blending!==T.NormalBlending||
+       !g.index||g.index.itemSize!==1||g.index.normalized||g.groups.length||g.isInstancedBufferGeometry||
+       g.drawRange.start||g.drawRange.count!==Infinity||g.morphAttributes.position||
+       !p||p.itemSize!==3||p.normalized||p.isInterleavedBufferAttribute||!(p.array instanceof Float32Array))continue;
+    const a=o.matrixWorld.elements;
+    let i=0;
+    while(i<16&&a[i]===(i===12?320:i%5===0?1:0))i++;
+    if(i!==16)continue;
+    if(full){whole=g;break}
+    cells[o.userData.spatialCell]=g;
+  }
+  const active=[];
+  for(const {at,a,i,b,j,first,second,wall:w} of hallFaces){
+    if(!(w.x!==undefined?eye.x>w.x+.75:eye.z>w.z+.75))continue;
+    if(hallTriangle(whole||cells[a],whole?at:i,first)&&hallTriangle(whole||cells[b],whole?at+3:j,second))active.push(w);
+  }
+  return active.length?active:null;
+}
+// The nearest point on the box must still leave the same 10% depth
+// margin as behindCorner. Only test the front of each shell face.
+function behindHall(walls,eye,b){
+  for(const w of walls){
+    const axis=w.x===undefined?'z':'x';
+    if(eye[axis]-w[axis]<.9*(eye[axis]-b.max[axis])&&within(w,eye,b))return true;
+  }
+  return false;
+}
 export function worksOccludedRender(renderer,scene,camera,walls,arena,pond,tutorial,pressure){
   globalThis.__tutorialOcclusionActive=0;
   const eye=camera.position,bounds=arena?.bounds;
@@ -262,6 +370,8 @@ export function worksOccludedRender(renderer,scene,camera,walls,arena,pond,tutor
   // also waste CPU/GPU submission. Preserve the former threshold in the Crawler arena.
   const minVerts=insideArena?4800:24;if(insideTutorial)globalThis.__tutorialOcclusionActive=walls.length;else globalThis.__tutorialOcclusionActive=0;
   const corner=walls?.[0]?.corner?.(scene,camera,renderer);
+  // Lower hall only. undefined requests one lazy lookup after projection.
+  let hall=walls?.[0]?.corner&&eye.x>389&&eye.x<477&&eye.z>29&&eye.z<64&&eye.y>8&&eye.y<29?undefined:null;
   let covered=race&&corner&&behindCorner(corner,eye,race.inside);
   const renderDirect=renderer.renderBufferDirect;
   const hook=Object.getOwnPropertyDescriptor(renderer,rejectUploadKey)?.value;
@@ -280,6 +390,13 @@ export function worksOccludedRender(renderer,scene,camera,walls,arena,pond,tutor
       if(ordinary||corner&&galleryExtra(o,m,corner)){
         const bounds=worldBounds(o,g);
         if(bounds&&ordinary&&walls.some(w=>within(w,eye,bounds))){rejectUpload?.(g,o);return;}
+        if(hall===undefined&&world===scene)hall=hallCover(renderer,scene,camera);
+        // Keep the ridge draw that authorizes the existing transparent stream skip.
+        if(hall&&bounds&&ordinary&&o!==race?.o&&world===scene&&o.constructor===T.Mesh&&!g.isInstancedBufferGeometry&&
+           !group&&!g.index?.version&&!p.isInterleavedBufferAttribute&&o.onBeforeRender===T.Object3D.prototype.onBeforeRender&&
+           m.onBeforeRender===T.Material.prototype.onBeforeRender&&!m.precision&&!m.polygonOffset&&
+           !m.stencilWrite&&!m.wireframe&&!m.transmission&&m.depthFunc===T.LessEqualDepth&&
+           behindHall(hall,eye,bounds)){rejectUpload?.(g,o);return;}
         if(bounds&&corner&&o.isMesh&&!g.isInstancedBufferGeometry&&!g.index?.version&&
            !m.polygonOffset&&!m.stencilWrite&&!m.wireframe&&!m.transmission&&
            m.depthFunc===T.LessEqualDepth&&behindCorner(corner,eye,bounds)){rejectUpload?.(g,o);return;}

@@ -1,22 +1,69 @@
 import {exactStaticTransform} from './exact-static-transform.js?v=0.1222.0-dev';
 import {stationaryRoot} from './stationary-root.js?v=0.1061.0-dev';
-import {staticSpatialBatch,staticSpatialBatchSliced,retireSpatialBatch} from './spatial-batch.js?v=0.1630.0-dev';
+import {staticSpatialBatch,staticSpatialBatchSliced,retireSpatialBatch} from './spatial-batch.js?v=0.1731.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {parkAsset} from './park-assets.js?v=0.1087.0-gardenatlas';
-import {group,bake} from './models.js?v=0.1630.0-dev';
-import {terraceCrown,leafCrown} from './terrace-crown.js?v=0.926.0-dev';
-import {orchardCrown} from './orchard-crown.js?v=0.1630.0-dev';
+import {group,bake} from './models.js?v=0.1731.0-dev';
+import {batteryCliffCrown} from './battery-cliff-crowns.js?v=battery-cliff-crowns-1652';
+import {terraceCrown,leafCrown} from './terrace-crown.js?v=west-ridge-scrub-1646';
+import {orchardCrown} from './orchard-crown.js?v=0.1731.0-dev';
+
+// Refine the authored four-lobe cover in park metres. Share edge midpoints
+// so the new relief stays closed, and keep the atlas and horizontal footprint.
+function ridgeCover(geo,shelf){
+  const source=geo.index.array,edges=new Map(),faces=[];
+  const streams=Object.entries(geo.attributes).filter(([name])=>name!=='normal')
+    .map(([name,attr])=>({name,attr,values:Array.from(attr.array)}));
+  let count=geo.attributes.position.count;
+  function midpoint(a,b){
+    const key=Math.min(a,b)+','+Math.max(a,b);
+    if(edges.has(key))return edges.get(key);
+    const i=count++;
+    edges.set(key,i);
+    for(const {attr,values} of streams){
+      const n=attr.itemSize;
+      for(let j=0;j<n;j++)values.push((values[a*n+j]+values[b*n+j])*.5);
+    }
+    return i;
+  }
+  for(let i=0;i<source.length;i+=3){
+    const a=source[i],b=source[i+1],c=source[i+2];
+    const ab=midpoint(a,b),bc=midpoint(b,c),ca=midpoint(c,a);
+    faces.push(a,ab,ca,ab,b,bc,ca,bc,c,ab,bc,ca);
+  }
+  for(const {name,attr,values} of streams)geo.setAttribute(name,
+    new T.BufferAttribute(new attr.array.constructor(values),attr.itemSize,attr.normalized));
+  geo.setIndex(faces);
+  const {position:p,color}=geo.attributes,{smoothstep,lerp}=T.MathUtils;
+  const low=shelf?23:10,high=shelf?25:23,frequency=shelf?1.35:.49;
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i),y=p.getY(i),z=p.getZ(i),rise=smoothstep(y,low,high);
+    const patch=.61*Math.sin(frequency*(x+.43*z))+.39*Math.cos(frequency*(z-.72*x));
+    const fold=patch+.29*Math.sin(frequency*(1.8*x-1.52*z));
+    p.setY(i,y+rise*(shelf?.42:1.65)*(fold+(shelf?-.25:.12)));
+    // Leave the deep skirt intact. On the exposed slope, add sun-dried gaps
+    // between the green folds using the same vertex-colour and atlas path.
+    const dry=rise*smoothstep(-patch,.04,.8);
+    color.setXYZW(i,lerp(color.getX(i),.19,dry*.48),
+      lerp(color.getY(i),.20,dry*.52),lerp(color.getZ(i),.068,dry*.48),color.getW(i));
+  }
+  geo.deleteAttribute('normal');
+  geo.computeVertexNormals();
+  if(geo.boundingBox)geo.computeBoundingBox();
+  if(geo.boundingSphere)geo.computeBoundingSphere();
+  return geo;
+}
 
 // Coordinates stay in park space. Each small set of repeated Blender modules
 // is flattened once for culling. Only the old planting goes into backup.
 export function plantedBanks(parent){
   const backup=group(parent),cells=new Map(),matrix=new T.Object3D();
   backup.name='Gardens · legacy foliage';
-  function add(cell,key,x,y,z,a=0,w=1,h=w,b=w){
+  function add(cell,key,x,y,z,a=0,w=1,h=w,b=w,cover=false,scrub=false){
     matrix.position.set(x,y,z);matrix.rotation.y=a;matrix.scale.set(w,h,b);matrix.updateMatrix();
     if(!cells.has(cell))cells.set(cell,[]);
-    cells.get(cell).push([key,matrix.matrix.clone()]);
+    cells.get(cell).push([key,matrix.matrix.clone(),cover,scrub]);
   }
   function island(x,y,z,r){
     for(const side of [-1,1])add('Pond','Sedge',x+side*(r+.16),y,z,side*1.52,.95,1.02,.87);
@@ -68,12 +115,19 @@ export function plantedBanks(parent){
   }
   function ridge(cell,k,x,z,h,north=false){
     const a=k*2.4,c=Math.cos(a),s=Math.sin(a);
-    add(cell,'Distant',x-(north?6:35),h*(north ? .56:.36),z-(north?17:12),a,north?21:24,north?20:23+6*c,north?19:28);
-    add(cell,'Shelf',x,h-.68,z+(north?1:0),a,north?9.3:6.9,1.96,north?9:6.9);
+    // The Battery terrace looks through the gap between these two stations.
+    const westShelf=cell==='Ridge 0'&&k===2;
+    const westCover=westShelf||cell==='Ridge 0'&&k===3;
+    add(cell,'Distant',x-(north?6:35),h*(north ? .56:.36),z-(north?17:12),a,north?21:24,north?20:23+6*c,north?19:28,westCover);
+    if(westShelf)add(cell,'Shelf',x-.55,h-.96,z-1.1,a,5.25,1.96,5.25,true);
+    else add(cell,'Shelf',x,h-.68,z+(north?1:0),a,north?9.3:6.9,1.96,north?9:6.9);
     for(const side of [0,1]){
       const X=x+(north?(side?-4:4):side?9.05:c*3),Y=north?h*(side ? .84:1):h*(side ? .69+.14*s:1),Z=z+(north?(side?9:2):side?4*c:s*3);
       const r=north?1.17:(side?2.6+.77*c:3.45+c)/3.16;
-      add(cell,'Crown'+((k+side)%2),X,Y+(side ? .60:.36),Z,a+side*1.15,r);
+      // These crowns are exposed on the west ledges in the Battery terrace views.
+      const westLedge=cell==='Ridge 0'&&(side===0?[0,1,2,4].includes(k):k===1);
+      const rearLedge=cell==='Ridge 1'&&k===7&&side===0;
+      add(cell,'Crown'+((k+side)%2),X,Y+(side ? .60:.36),Z,a+side*1.15,r,r,r,false,westLedge||rearLedge);
       if(side&&k%3!==2)add(cell,'Drape',X+(north?0:2.35),Y+.6,Z+(north?2.18:0),north?0:1.45,1.16);
     }
     if(!north&&[2,4,5,7,10,11].includes(k)){
@@ -141,11 +195,14 @@ export function plantedBanks(parent){
           await yieldSlice();
           for(const [name,sites] of cells){
             const parts=[];
-            for(const [key,pose] of sites){
+            for(const [key,pose,cover,scrub] of sites){
               if(performance.now()-started>=5)await yieldSlice();
               const source=units.get(key).geometry;
               const unit=key==='Orchard'?(orchard??=orchardCrown(source)):source;
-              parts.push(exactStaticTransform(key==='Crown1'&&terraceCrown(pose)?leafCrown(unit):unit.clone(),pose));
+              const terrace=key==='Crown1'&&terraceCrown(pose);
+              const cliff=name==='Ridge 0'&&key==='Crown1'&&!terrace&&!scrub?batteryCliffCrown(unit,pose):null;
+              const part=exactStaticTransform(cliff??(terrace||scrub?leafCrown(unit,scrub):unit.clone()),pose);
+              parts.push(cover?ridgeCover(part,key==='Shelf'):part);
             }
             if(performance.now()-started>=5)await yieldSlice();
             const geo=mergeGeometries(parts);

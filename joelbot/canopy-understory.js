@@ -2,13 +2,14 @@ import {exactStaticTransform} from './exact-static-transform.js?v=0.1222.0-dev';
 import {stationaryRoot} from './stationary-root.js?v=0.1061.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
-import {parkAsset} from './park-assets.js?v=0.1630.0-dev';
-import {bake} from './models.js?v=0.1630.0-dev';
-import {blendPair,canopyTiers,slidingBed,slidingTree} from './canopy-lod.js?v=0.1630.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1731.0-dev';
+import {bake} from './models.js?v=0.1731.0-dev';
+import {blendPair,canopyTiers,slidingBed,slidingTree} from './canopy-lod.js?v=0.1731.0-dev';
 import {courtBed,courtStyle,entryBed,entryFern,entryTint} from './entry-fern.js?v=0.880.0-dev';
-import {clumpShrub,courtShrub} from './canopy-shrub.js?v=0.882.0-dev';
+import {clumpShrub,courtShrub} from './canopy-shrub.js?v=east-canopy-1635';
 import {broadLayout,broadleaf} from './canopy-broadleaf.js?v=0.989.0-dev';
-import {shadeCrown} from './shade-crown.js?v=0.1630.0-dev';
+import {shadeCrown,shadeRoots} from './shade-crown.js?v=east-canopy-1635';
+import {boardwalkShade} from './canopy-boardwalk-shade.js';
 import {restLayout,restTree} from './canopy-rest-tree.js?v=0.1048.0-dev';
 
 // v0.429 Canopy Court understory: ferns, broadleaf aroids, shrubs, sedge and ginger tufts, plus a buttressed shade
@@ -128,6 +129,7 @@ export function canopyUnderstory(live){
         const bushSource=src.Bush.geometry,bushAttrs=bushSource.attributes;
         const shrubLayout=bushAttrs.position?.count===656&&bushAttrs.color?.count===656&&bushAttrs._far?.count===656&&bushSource.index?.count===1056;
         const shrub=shrubLayout&&items.some(clumpShrub)?courtShrub(bushSource):null;
+        let boardwalkItem;
         for(const it of items){
           if(performance.now()-started>=5)await yieldSlice();
           q.setFromEuler(e.set(0,it.yaw,0));p.set(it.x,it.y,it.z);s.set(it.sx,it.sy,it.sz);m.compose(p,q,s);
@@ -137,7 +139,10 @@ export function canopyUnderstory(live){
             if(!trees.has(kind))trees.set(kind,[]);
             // A restrained hue and value shift, steady for each position.
             const hue=Math.sin(it.x*.71+it.z*1.37),tone=Math.cos(it.x*.43-it.z*.59);
-            trees.get(kind).push({matrix:m.clone(),color:new T.Color(1+.13*hue,1+.07*tone,1-.09*hue)});
+            const instance={matrix:m.clone(),color:new T.Color(1+.13*hue,1+.07*tone,1-.09*hue)};
+            trees.get(kind).push(instance);
+            // Authored dry shoulder beside the pier boardwalk, in park-local metres.
+            if(kind==='Shade'&&it.src==='bend'&&it.x===113.5&&it.z===-47.5)boardwalkItem=instance;
             continue;
           }
           const tier=it.src==='hedge'?'hedge':'low',id=tier+':'+Math.floor(it.x/CELL)+','+Math.floor(it.z/CELL);
@@ -161,10 +166,15 @@ export function canopyUnderstory(live){
             // Same crown for both rows. The pavilion still replaces only its trunk.
             shade??=shadeCrown(near);
             if(performance.now()-started>=5)await yieldSlice();
-            near=rest?restTree(shade):shade;
+            near=rest?restTree(shade):shadeRoots(shade);
           }else if(key==='Broad'&&broadLayout(near))near=broadleaf(near);
+          let closeDetail;
+          if(kind==='Shade'&&boardwalkItem){
+            const geometry=boardwalkShade(src.Shade.geometry,near);
+            if(geometry!==near)closeDetail={item:boardwalkItem,geometry};
+          }
           tiers.add({name:'Understory '+(rest?'Rest Shade':key),near,far:src[key+'Far'].geometry,material,
-            blend:SLIDES.includes(key)?slide:blend,items,casts:true});
+            blend:SLIDES.includes(key)?slide:blend,items,casts:true,closeDetail});
         }
         const batch=(parts,mat,name)=>{
           const geo=mergePlantCell(parts);for(const x of parts)x.dispose();

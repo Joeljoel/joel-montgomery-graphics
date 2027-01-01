@@ -1,6 +1,6 @@
 import {stationaryRoot} from './stationary-root.js?v=0.1061.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {tightStaticFrustum} from './works-occlusion.js?v=0.1630.0-dev';
+import {tightStaticFrustum} from './works-occlusion.js?v=0.1731.0-dev';
 
 // Measured sphere false positives on the actual six-stop current park scene.
 // Exact named static cells only; shared index-subset box, no LOD or geometry change.
@@ -125,6 +125,9 @@ async function spatialBatchDeferred(source,label,cell,world,yieldSlice,positionV
     max.x=Math.max(max.x,ax,bx,cx);max.y=Math.max(max.y,ay,by,cy);max.z=Math.max(max.z,az,bz,cz);
   }
   if(cells.size<2)return null;
+  // Three breaks equal-depth opaque ties by object id, assigned on construction.
+  // An ordered caller must wait here, not merely before parent.add.
+  if(yieldSlice.turn)await yieldSlice.turn();
   for(const [key,b] of cells){
     if(yieldSlice.needed())await yieldSlice();
     const g=new T.BufferGeometry();
@@ -157,7 +160,9 @@ export function* staticSpatialBatchSteps(mesh,cell=32){
 }
 // Late-installed static assets remain visible as whole meshes until their
 // exact shared-buffer cells are ready. No partial partitions or LOD changes.
-export async function staticSpatialBatchSliced(mesh,cell=32,label='Scenery partition',positionVersion=0){
+// Optional turn: survey at once, but construct and attach the cells only after
+// that promise settles, so ids and sibling order follow the caller.
+export async function staticSpatialBatchSliced(mesh,cell=32,label='Scenery partition',positionVersion=0,turn=null){
   if(!mesh?.isMesh||!mesh.visible||mesh.isInstancedMesh||mesh.isSkinnedMesh||mesh.material.transparent||mesh.geometry.attributes.position.version!==positionVersion)return null;
   const trace=globalThis.__assetTrace;
   if(trace)trace.pending++;
@@ -165,6 +170,7 @@ export async function staticSpatialBatchSliced(mesh,cell=32,label='Scenery parti
   const mark=()=>{const end=performance.now();if(trace){trace.events.push({name:label,phase:'install',start,end,ms:end-start});if(trace.events.length>600)trace.events.shift()}};
   const yieldSlice=async()=>{mark();await new Promise(r=>setTimeout(r,0));start=performance.now()};
   yieldSlice.needed=()=>performance.now()-start>=5;
+  if(turn)yieldSlice.turn=async()=>{mark();await turn;await new Promise(r=>setTimeout(r,0));start=performance.now()};
   try{
     await yieldSlice();
     const root=await spatialBatchDeferred(mesh,(mesh.name||"Scenery")+" cells",cell,true,yieldSlice,positionVersion);
@@ -218,6 +224,23 @@ export function retireSpatialBatch(root){
 // they remove enough triangles to justify their additional draw calls.
 // Both choices display the same geometry/material, so no LOD or pop-in.
 const projection=new T.Matrix4(),mainFrustum=new T.Frustum(),sphere=new T.Sphere();
+// Only explicitly registered static partition roots may reuse transformed
+// bounds. The actual sphere values and matrix are the authoritative inputs;
+// late geometry compaction, reparenting, and any mutation invalidate the entry.
+// Keep the dynamic rails/shell path and every frustum/hysteresis test intact.
+const worldSphereCache=new WeakMap();
+function exactWorldSphere(m,root){
+  const bound=m.isInstancedMesh?m.boundingSphere:m.geometry.boundingSphere;
+  if(!root)return sphere.copy(bound).applyMatrix4(m.matrixWorld);
+  let c=worldSphereCache.get(m);
+  const src=root.spatialSource,center=bound.center,x=center.x,y=center.y,z=center.z,r=bound.radius;
+  if(c&&c.root===root&&c.src===src&&c.parent===m.parent&&c.geometry===m.geometry&&c.bound===bound&&
+     Object.is(c.x,x)&&Object.is(c.y,y)&&Object.is(c.z,z)&&Object.is(c.r,r)&&c.matrix.equals(m.matrixWorld))return c.world;
+  if(!c){c={matrix:new T.Matrix4(),world:new T.Sphere()};worldSphereCache.set(m,c)}
+  c.root=root;c.src=src;c.parent=m.parent;c.geometry=m.geometry;c.bound=bound;c.x=x;c.y=y;c.z=z;c.r=r;
+  c.matrix.copy(m.matrixWorld);return c.world.copy(bound).applyMatrix4(m.matrixWorld);
+}
+
 export function chooseSpatialBatches(batches,camera,scene,renderer){
   camera.updateMatrixWorld();
   mainFrustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
@@ -228,9 +251,9 @@ export function chooseSpatialBatches(batches,camera,scene,renderer){
   }
   // A world-space sphere is identical for the main and every shadow frustum.
   // Transform it once, keeping every submission test and the same hysteresis.
-  const intersections=(m,count)=>{
-    sphere.copy(m.isInstancedMesh?m.boundingSphere:m.geometry.boundingSphere).applyMatrix4(m.matrixWorld);
-    let n=0;for(let j=0;j<count;j++)if(frusta[j].intersectsSphere(sphere))n++;
+  const intersections=(m,count,root)=>{
+    const world=exactWorldSphere(m,root);
+    let n=0;for(let j=0;j<count;j++)if(frusta[j].intersectsSphere(world))n++;
     return n;
   };
   for(const root of [...batches,...staticRoots]){
@@ -241,7 +264,8 @@ export function chooseSpatialBatches(batches,camera,scene,renderer){
     const src=root.spatialSource;if(!src?.parent)continue;
     src.updateWorldMatrix(true,false);
     const count=src.castShadow?frusta.length:1;
-    const wholeDraws=intersections(src,count),whole=wholeDraws*root.userData.spatialTriangles;
+    const registered=staticRoots.has(root)?root:null;
+    const wholeDraws=intersections(src,count,registered),whole=wholeDraws*root.userData.spatialTriangles;
     // If the full mesh misses both frusta, cells cannot improve its cost.
     if(whole===0){root.visible=false;src.visible=true;continue}
     // No cell draw can beat a rejected whole mesh. Only resolve the
@@ -254,7 +278,7 @@ export function chooseSpatialBatches(batches,camera,scene,renderer){
     const threshold=root.visible?2900:3900;
     let cells=0,cellDraws=0;
     for(const m of root.children){
-      const n=intersections(m,count);
+      const n=intersections(m,count,registered);
       cellDraws+=n;if(n)cells+=n*(m.userData.spatialTriangles??m.geometry.index.count/3);
       // Remaining draw and triangle contributions are nonnegative. Once
       // the partial cell cost cannot beat the whole draw, the result is fixed.

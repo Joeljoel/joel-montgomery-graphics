@@ -20,7 +20,8 @@ const routes={
 };
 const paired=[['static','Full park · stationary'],['hubcombat','Hub battle + Bruiser']];
 const movement=['movement','Scripted movement'];
-const modes=[...paired,movement];
+// The extra benchmark lives in the existing pause-menu picker only.
+const modes=[...paired,movement,['duodrift','Duo · park sweep + drift'],['duocensus','Duo · draw groups + GPU'],['duocpu','Duo · CPU phases (Wave)'],['duoparkdetail','Duo · Gallery and park CPU detail']];
 const shadowModes=['baked','live','near','dual'];
 function benchmarkURL(mode,lighting){
  const url=new URL(routes.bench,location.origin);
@@ -160,7 +161,7 @@ function setup(mode){
 let panel,tools,recorder,tests,choice,run,alternate,active;
 async function installRecorder(hub){
  const [{installPlaybench},{perf}]=await Promise.all([
-  import('./playbench.js?v=0.1520.0-dev&pause=1&wheel=1&ridgeDev=1'),import('./perf-diag.js?v=0.1630.0-dev&pause=1&stall=1')
+  import('./playbench.js?v=0.1520.0-dev&pause=1&wheel=1&ridgeDev=1'),import('./perf-diag.js?v=0.1731.0-dev&pause=1&stall=1')
  ]);
  if(!globalThis.__playbench)installPlaybench(hub,perf.renderer,recorder);
 }
@@ -232,7 +233,7 @@ function mount(){
  alternate.hidden=true;
  if(!picker){
   choice.oninput=()=>{
-   const compare=paired.some(([mode])=>mode===choice.value);
+   const compare=paired.some(([mode])=>mode===choice.value)||['duodrift','duocpu'].includes(choice.value);
    alternate.hidden=!compare;
    run.textContent=compare?'Set up '+lighting.toUpperCase()+' ↻':'Set up benchmark ↻';
   };

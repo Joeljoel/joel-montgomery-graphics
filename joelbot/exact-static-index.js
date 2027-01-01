@@ -28,7 +28,7 @@ export function indexSmallFixed(mesh,source){
     (mesh.name==='Sandstone · Canopy Court rocky outcrops, bluffs and seams'&&p.count===8460)||
     (mesh.name==='Tutorial gate · stone surround'&&p.count===9180)||
     (mesh.userData.outletMasonry===true&&[11964,15420,15348].includes(p.count))||
-    (mesh.userData.fixedDetailIndex===true&&[14328,11628,22716,11124].includes(p.count));
+    (mesh.userData.fixedDetailIndex===true&&[14328,11628,22716,11124,10116].includes(p.count));
   // Direct bake results only. The hatch animates its parent, never its vertices.
   const fixture=(source==='Pond hatch door'&&p.count===6300)||
     (source==='West terrace ironwork'&&p.count===7920)||
@@ -45,9 +45,30 @@ export function indexSmallFixed(mesh,source){
     // first upload, keeping the geometry identity and its lazy bounds.
     return pack(mesh,g,owner,null,50000,null,false,true).catch(error=>console.warn('Keep original fixture bake',error));
   }
-  if(!allowed)return;
+  // The Canopy builder registers this single finished sandstone cell by key.
+  // Its bake owns all four streams and has no split draw or secondary mesh.
+  const canopyCell=source==='Canopy Court cell 4,-3';
+  const admitsCanopyCell=()=>{
+    if(mesh.constructor!==T.Mesh||owner.children.length!==1||owner.children[0]!==mesh||
+       mesh.name!=='Sandstone · Canopy Court rocky outcrops, bluffs and seams'||
+       mesh.userData.stoneFamily!=='Canopy Court rocky outcrops, bluffs and seams'||
+       mesh.userData.stoneSamples!==2700||!mesh.material?.isMeshPhongMaterial||
+       !mesh.castShadow||!mesh.receiveShadow||
+       mesh.onBeforeRender!==T.Object3D.prototype.onBeforeRender||
+       mesh.onAfterRender!==T.Object3D.prototype.onAfterRender||
+       Object.keys(g.attributes).length!==4||Object.keys(g.morphAttributes).length||g.morphTargetsRelative)return false;
+    return ['position','normal','color','ssKind'].every(key=>{
+      const mask=key==='ssKind',width=mask?1:3,a=g.attributes[key];
+      return a?.constructor===T.BufferAttribute&&a.count===6102&&a.itemSize===width&&
+        a.array instanceof (mask?Uint8Array:Float32Array)&&a.array.length===6102*width&&
+        !a.normalized&&a.usage===T.StaticDrawUsage&&a.version===(key==='normal'?1:0);
+    });
+  };
+  if(canopyCell?!admitsCanopyCell():!allowed)return;
   const trace=globalThis.__assetTrace;if(trace)trace.pending++;
-  tail=tail.then(()=>pack(mesh,g,owner,null,100000)).catch(error=>console.warn('Keep original fixed fixture',error)).finally(()=>{if(trace)trace.pending--});
+  tail=tail.then(()=>canopyCell
+    ?pack(mesh,g,owner,null,100000,null,false,false,true,{admitted:admitsCanopyCell,keepLazySphere:true})
+    :pack(mesh,g,owner,null,100000)).catch(error=>console.warn('Keep original fixed fixture',error)).finally(()=>{if(trace)trace.pending--});
   return tail;
 }
 // Whole source and exact spatial cells share one immutable vertex buffer.
@@ -67,7 +88,8 @@ export function indexStaticStoneBatch(mesh,root,maxVertices=200000){
 // still depend on original source vertex offsets and never enter here.
 export function indexSettledShell(mesh,root){
   const g=mesh?.geometry,p=g?.attributes.position,i=g?.index;
-  if(!mesh?.parent||mesh.name!=='Sandstone · Basin Plaza rock banking and wave toes'||!((p?.count===337779&&i?.count===337599)||(p?.count===312699&&i?.count===312519))||
+  // Lift planters and service conduits now live in the crossing wall batches.
+  if(!mesh?.parent||mesh.name!=='Sandstone · Basin Plaza rock banking and wave toes'||!((p?.count===334395&&i?.count===334215)||(p?.count===309315&&i?.count===309135))||
      root?.spatialSource!==mesh||root.parent!==mesh.parent||root.userData.spatialTriangles*3!==i.count||g.groups.length||
      g.drawRange.start!==0||g.drawRange.count!==Infinity||Object.keys(g.morphAttributes).length)return;
   const owner=mesh.parent,trace=globalThis.__assetTrace;if(trace)trace.pending++;
@@ -100,7 +122,7 @@ export function compactSettledTerrain(mesh,root){
   tail=tail.then(()=>pack(mesh,g,owner,root,120000,i,true)).catch(error=>console.warn('Keep original terrain',error)).finally(()=>{if(trace)trace.pending--});
   return tail.then(()=>mesh.geometry!==g);
 }
-async function pack(mesh,g,owner,root=null,minSaved=256000,sourceIndex=null,referencedOnly=false,freshBake=false,keepLazyBox=false){
+async function pack(mesh,g,owner,root=null,minSaved=256000,sourceIndex=null,referencedOnly=false,freshBake=false,keepLazyBox=false,{admitted,keepLazySphere=false}={}){
   const N=g.attributes.position.count,attrs=Object.entries(g.attributes),versions=attrs.map(([,a])=>a.version);
   const sourceVersion=sourceIndex?.version;
   const cells=root?root.children.map(cell=>({cell,geo:cell.geometry,index:cell.geometry.index,version:cell.geometry.index?.version})):null;
@@ -108,7 +130,7 @@ async function pack(mesh,g,owner,root=null,minSaved=256000,sourceIndex=null,refe
     cells.every(({cell,geo,index,version},i)=>root.children[i]===cell&&cell.geometry===geo&&geo.index===index&&index&&index.version===version&&
       geo.drawRange.start===0&&geo.drawRange.count===Infinity&&!geo.groups.length&&
       attrs.every(([key,a])=>geo.attributes[key]===a));
-  const valid=()=>validCells()&&mesh.parent===owner&&mesh.geometry===g&&g.index===sourceIndex&&sourceIndex?.version===sourceVersion&&g.drawRange.start===0&&g.drawRange.count===Infinity&&
+  const valid=()=>(!admitted||admitted())&&validCells()&&mesh.parent===owner&&mesh.geometry===g&&g.index===sourceIndex&&sourceIndex?.version===sourceVersion&&g.drawRange.start===0&&g.drawRange.count===Infinity&&
     !g.groups.length&&attrs.every(([key,a],i)=>g.attributes[key]===a&&a.version===versions[i]);
   if(!valid())return;
   const widths=mesh.name==='WestOutcrop'&&referencedOnly?[1,2,4]:[1,4];
@@ -214,10 +236,10 @@ async function pack(mesh,g,owner,root=null,minSaved=256000,sourceIndex=null,refe
     }
     next.setIndex(new T.BufferAttribute(ids,1));
   }else next.setIndex(new T.BufferAttribute(n<=65536?new Uint16Array(ix):ix,1));
-  if(!g.boundingSphere)g.computeBoundingSphere();
+  if(!g.boundingSphere&&!keepLazySphere)g.computeBoundingSphere();
   // A new box would change works-occlusion's choice of world bounds.
   if(!g.boundingBox&&!sourceIndex&&!keepLazyBox)g.computeBoundingBox();
-  next.boundingSphere=g.boundingSphere.clone();next.boundingBox=g.boundingBox?.clone()??null;
+  next.boundingSphere=g.boundingSphere?.clone()??null;next.boundingBox=g.boundingBox?.clone()??null;
   if(!valid())return;
   const replacements=[];
   if(cells)for(const {cell,geo,index} of cells){

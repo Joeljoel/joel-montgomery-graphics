@@ -1,6 +1,7 @@
 import * as T from './vendor/three.module.min.js';
 import {uploadGuestPrefix as uploadPackedPrefix} from './guest-upload.js?v=0.788.0-dev';
-import {parkAsset} from './park-assets.js?v=0.1630.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1731.0-dev';
+import {registerPressurePortBounds} from './summit-main-frustum.js?v=0.1731.0-dev';
 
 // Extra metres per second in the downstream texture coordinate only.
 // Keep the original clocks for hull contact, spray, jet pulses and shutdown.
@@ -714,6 +715,7 @@ export function pressureJets(root,stations){
     if(!geo?.attributes.color)return;
     for(const mounts of batches){mounts.geometry=geo;mounts.boundingSphere=null;}
     metal.vertexColors=true;metal.color.set(0xffffff);metal.needsUpdate=true;
+    for(const mounts of batches)registerPressurePortBounds(mounts);
     fallback.dispose();
   },'0.319.0-dev');
   // Shape the free stream, impact and skimming tail in the same sweep.

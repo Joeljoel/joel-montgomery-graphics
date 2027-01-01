@@ -20,13 +20,13 @@ function uploadStaticGuestPrefix(a,count){
 import {visitorWardrobe,wardrobeParts,farWardrobeSelections,farWardrobeGeometry} from './npc-wardrobe.js?v=0.1368.0-dev';
 import {bowHats,wearsBowHat} from './bow-hat.js?v=0.1513.0-dev';
 import {visitorLook,visitorShoulders,resetVisitorShoulders,visitorLids,lidPixels} from './crowd-personality.js?v=0.1513.0-dev-style1161-hull1162';
-import {guestShadows} from './guest-shadows.js?v=0.1630.0-dev';
+import {guestShadows} from './guest-shadows.js?v=0.1731.0-dev';
 import {guestMaterial,guestSlot} from './guest-art.js?v=0.1513.0-dev-style1161-hull1162';
 import {advanceWalk,plantSteps,reactRig,resetReactionRig,reactionLean,reactionRootY} from './guest-walk.js?v=0.479.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
-import {group,part} from './models.js?v=0.1630.0-dev';
+import {group,part} from './models.js?v=0.1731.0-dev';
 import {guest} from './plaza-guests.js?v=0.1517.0-dev&npc=1';
 import {dressers,farDress,farStaffPieces} from './staff-crew.js?v=0.1517.0-dev&npc=1';
 
@@ -367,6 +367,15 @@ function guestLounge(q){
   return q.lounge&&!q.react&&!q.ejected&&!q.swim?q.lounge:0;
 }
 
+// The public leg is an x interval, not the floor returned by bed().
+// Join the covered turn to the throat. The court and hall use world X.
+export function worksEntryEye(d,eye){
+  const c=d.corridor,h=d.works.hall;
+  return c&&d.works.shutter.broken&&eye.y<c.west.h&&
+    eye.x>=d.origin+c.leg.x0&&eye.x<=h.x+h.w/2&&
+    eye.z>=c.court.z+c.court.d/2&&eye.z<=h.z+h.d/2;
+}
+
 export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
   const C=d.crowd;if(!C)return ()=>{};
   const Z=C.zones.works,inWorks=(x,y,z,m=0)=>x>Z.x0-m&&x<Z.x1+m&&z>Z.z0-m&&z<Z.z1+m&&y<Z.roof;
@@ -437,7 +446,7 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
   Object.defineProperty(crowdStats,'agents',{value:agents,configurable:true});
   function rigFor(x){
     const a=x.a,dress=a.dress?dressers[a.dress]:null,clip=a.clip?dressers.clipboard:null;
-    const spot=group(parent);const bot=guest(spot,a.accent,a.seated,(dress||clip)?parts=>{dress?.(parts);clip?.(parts)}:undefined,!!a.inspecting||a.zone==='palm'||a.wavePool&&a.fate==='swim'||a.ringIndex!==undefined,
+    const spot=group(parent);const bot=guest(spot,a.accent,a.seated,(dress||clip)?parts=>{dress?.(parts);clip?.(parts)}:undefined,!!a.consoleJob||!!a.inspecting||a.zone==='palm'||a.wavePool&&a.fate==='swim'||a.ringIndex!==undefined,
       {kid:x.kid,wardrobe:x.wardrobe?.join('.')??((a.dress||'')+(clip?'+clipboard':'')),clothes:wardrobeParts(x.wardrobe,x.kid)});
     // This is a presentation-only rig. Authoritative guest position and state
     // remain in the crowd model, and view code sets visible before rendering.
@@ -461,10 +470,10 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
     // x=66 camera plane. Admit across the covered approach, leaving the
     // ordinary walls, frustum and distance tiers to do their jobs.
     const approachOpen=approach&&d.works.shutter.broken;
-    const inApproach=pad=>approachOpen&&
-      (inFootprint(approach.court,camera.position.x,cz,pad)||inFootprint(approach.leg,camera.position.x,cz,pad));
+    const inApproach=pad=>approachOpen&&inFootprint(approach.court,camera.position.x,cz,pad);
     const worksVisible=inWorks(cx,cy,cz,2)||cy>=Z.roof||inApproach(1.5);
-    const worksPrepare=!worksVisible&&inApproach(10);
+    const entry=!worksVisible&&worksEntryEye(d,camera.position);
+    const worksPrepare=!worksVisible&&!entry&&inApproach(10);
     PM.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);fr.setFromProjectionMatrix(PM);
     const radius=detailRadius();
     let builds=0,near=0,k=0,kGear=0,kOutfit=0,animatedArms=0,bodyChanged=false,clothesChanged=false,gearChanged=false;
@@ -489,7 +498,10 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
       const arena=shown&&x?.a.inspecting?.()&&d.works.arena413.camera;
       const inside=arena&&cx+ox>=arena.x0-2&&cx+ox<=arena.x1+2&&cz>=arena.z0-2&&cz<=arena.z1+2;
       const admitted=zone==='works'?worksVisible:zoneOk[zone](cx,cy,cz);
-      if(!featured&&(!shown||!inside&&!admitted)){
+      // Only bridge the missing draw interval. Keep the original range
+      // for gameplay contact samples and footstep events.
+      const preview=entry&&zone==='works'&&!inside;
+      if(!featured&&(!shown||!inside&&!admitted&&!preview)){
         // Spend the same two-rig budget ahead of the portal. Keep this
         // preparation presentation-only, outside the contact/pose updates.
         if(shown&&zone==='works'&&worksPrepare&&x&&!x.rig&&builds<2){
@@ -507,7 +519,7 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
       const dx=q.x-cx,dy=q.y+.6-cy,dz=q.z-cz,dist=Math.sqrt(dx*dx+dy*dy+dz*dz);
       // NPC follow-up: contact helpers: the last drawn pose (cheap distance pre-filter) and when a camera last had them in view
       // (an ejected rider only climbs back onto their ring once nobody can see them).
-      const contact=x?x.a:f.extra.contact;
+      const contact=preview?null:x?x.a:f.extra.contact;
       if(contact)contact.lastQ=q;
       // Contact, proxy and caster use the same 1.2 sphere at +.6. Both shadow
       // ranges end inside FAR. Keep the separate +.65 and +.7 tests below.
@@ -552,7 +564,7 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
         const grounded=q.v>.43&&!q.react&&!q.swim&&!q.seated&&!q.seat&&!q.ejected&&!x.a.seated&&!q.raft&&
           !q.leap&&!q.paddle&&!q.stroke&&!q.ride&&q.bank===undefined&&q.splash===undefined&&
           !['ride','skim','carryLift','climb','body','board'].includes(x.a.phase);
-        if(grounded&&dist<26){
+        if(grounded&&dist<26&&!preview){
           const beat=roaming?x.cycle*2:q.s*1.25*(gait?.stride??1)+(gait?.phase??0)/Math.PI;
           globalThis.joelAudio?.parkStep(x.a,beat,time,q.x+ox,q.y,q.z,q.wade?'water_rev2_wade':x.kid?'npc_kid_walk':'npc_adult_walk');
         }
@@ -785,6 +797,17 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
               }
             }
           }
+          if(x.a.consoleJob&&!q.react){
+            // Read the instruments, reach, tap, hold and release. Absolute
+            // phase keeps both hands in sync on a cut or a tier change.
+            const phase=time+(x.a.consoleJob==='level'?0:x.a.consoleJob==='flow'?2.3:4.7);
+            const beat=phase*1.27,scan=Math.sin(beat+.36*Math.sin(phase*.73));
+            b.head.rotation.set(.13-.115*Math.cos(beat*2),.24*scan+.06*Math.sin(phase*.61),0);
+            for(let j=0;j<2;j++){
+              const down=T.MathUtils.smoothstep((j?1:-1)*scan,.32,.94);
+              b.arms[j].rotation.set(-1.55+(b.root.userData.visitor?.30:.42)*down,0,(j?1:-1)*.04);
+            }
+          }
           if(q.inspection&&!q.react){
             r.tools??=inspectionKit(b,q.inspection);
             inspectCrawler(b,r.tools,time);
@@ -809,9 +832,9 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
       // A first frame back in view can be many metres from the last draw.
       const resume=panic ? hold.panicFrame!==frame-1 : hold.panicFrame!=null;
       if(panic||resume)hold.panicFrame=panic?frame:null;
-      // A cut to Photo Flight can expose a stale matrix from before a hit.
-      // Reuse the village's already sampled poses even past the slow radius.
-      if(resume||q.seat!==undefined||q.react?.motion||f.extra?.framePose||dist<SLOW||(hold.tick=(hold.tick+1)%3)===0||hold.fresh!==true){
+      // Only hold a matrix across consecutive far draws. A culled or
+      // detailed guest can travel metres before rejoining this batch.
+      if(resume||q.seat!==undefined||q.react?.motion||f.extra?.framePose||dist<SLOW||(hold.tick=(hold.tick+1)%3)===0||hold.farFrame!==frame-1){
         const loungeBob=lounge*.034*Math.sin(time*1.6+(x?.a.ringIndex||0)*1.7);
         const bob=x?.planted&&x.cycle!==undefined
           ? .022*x.weight*Math.sin(2*Math.PI*x.cycle)**2
@@ -838,8 +861,9 @@ export function crowdView(parent,d,extra=[],shadowCamera,ringSize){
         // Retain the junior's wider head-to-height ratio in the two shared batches.
         const junior=x?x.kid:f.extra.kid;
         if(junior)size.set(.915,scale.y*.83,.875);
-        M.compose(P.set(q.x,q.y+(rigReaction?reactionRootY(q.react):bob+(q.skip||0)+loungeBob+.105*fold)+seatRest*(q.seatH-seatContact||0),q.z),Q,junior?size:scale);hold.fresh=true;hold.matrixRev=(hold.matrixRev||0)+1;
+        M.compose(P.set(q.x,q.y+(rigReaction?reactionRootY(q.react):bob+(q.skip||0)+loungeBob+.105*fold)+seatRest*(q.seatH-seatContact||0),q.z),Q,junior?size:scale);hold.matrixRev=(hold.matrixRev||0)+1;
       }
+      hold.farFrame=frame;
       const stride=x?.planted&&x.cycle!==undefined?x.weight*(q.flee?Math.cos:Math.sin)(2*Math.PI*x.cycle):
         q.v?Math.sin(q.s*Math.PI*1.25)*q.v:
         (x?.a.wavePool&&x.a.fate==='swim'&&q.swim) ? .8*Math.sin(time*13) : 0;

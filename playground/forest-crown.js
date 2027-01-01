@@ -7,13 +7,22 @@ import * as T from './vendor/three.module.min.js';
 // distant trees. Same mesh, material and instances: no extra draw.
 const HULL=30,HULL_TRIS=56,EXPECT={Fig:10,Spire:8};
 const CORE=.8,SHADE=.42,FOOT=.76,LEAVES=22,TURN=Math.PI*(3-Math.sqrt(5));
-// Along the rib, half width, fold: foot, full part (left/rib/right), narrows (left/right), tip.
-const TRIS=[0,1,2,0,2,3,1,4,2,2,4,5,2,5,3,4,6,5];
+// Same six rim samples, including the two taper points. Share the entire
+// midrib (0 -> 5) between the two wings, on the atlas vein at u=.25.
+const TRIS=[0,1,5,1,3,5,0,5,2,2,5,4];
 const cache=new WeakMap();
 
 export function forestCrown(source,key){
-  if(!EXPECT[key])return source;
-  if(!cache.has(source))cache.set(source,build(source,key));
+  if(!Object.hasOwn(EXPECT,key))return source;
+  const [vertices,indices]=key==='Fig'?[2242,7266]:[2174,6738];
+  const {position,normal,uv,color}=source.attributes;
+  if(position?.count!==vertices||source.index?.count!==indices||
+     normal?.count!==vertices||uv?.count!==vertices||color?.count!==vertices||
+     position.itemSize!==3||normal.itemSize!==3||uv.itemSize!==2||
+     ![3,4].includes(color.itemSize)||source.groups.length)return source;
+  if(cache.has(source))return cache.get(source);
+  if(color.itemSize===4)for(let i=0;i<vertices;i++)if(color.getW(i)!==1)return source;
+  cache.set(source,build(source,key));
   return cache.get(source);
 }
 
@@ -63,10 +72,15 @@ function build(source,key){
       along.y-=.74-.42*high;
       along.addScaledVector(new T.Vector3(-out.z,0,out.x),.7*(chance(k,2)-.5)).normalize();
       const top=d.clone();top.y+=.35;top.addScaledVector(along,-top.dot(along)).normalize();
-      top.applyAxisAngle(along,.7*(chance(k,3)-.5));
+      const roll=.7*(chance(k,3)-.5);
+      top.applyAxisAngle(along,roll);
       const side=top.clone().cross(along),long=reach*(.62+.2*chance(k,4)),wide=.29+.05*chance(k,5);
       // Sunlit at the top of each clump, deeper at the shoulder; steady variation between neighbours.
-      const lit=(.78+.42*(y+.36)/1.32)*(.84+.32*chance(k,6)),warm=.05*chance(k,7),first=P.length/3;
+      // Group neighbouring tips in broad warm/cool sprays. Keep some individual
+      // variation, and shade the lower wing according to the blade's roll.
+      const spray=Math.cos(2*a+n*.73),wing=.085*Math.sin(roll)/Math.sin(.35);
+      const lit=(.78+.42*(y+.36)/1.32)*(1+.095*spray+.13*(chance(k,6)-.5));
+      const warm=.025+.015*spray+.02*(chance(k,7)-.5),first=P.length/3;
       const put=(t,w,sink,gain,lean,u,v)=>{
         const q=foot.clone().addScaledVector(along,t*long).addScaledVector(side,w*long).addScaledVector(top,-sink*long);
         q.y-=.15*long*t*t;
@@ -75,13 +89,16 @@ function build(source,key){
         P.push(q.x,q.y,q.z);N.push(m.x,m.y,m.z);U.push(u,v);
         C.push(Math.min(1,(green.r+warm*t)*g),Math.min(1,(green.g+warm*t)*g),Math.min(1,green.b*g));
       };
-      put(0,0,0,.9,0,.25,.992);
-      put(.38,-wide,0,.95,-.24,.018,.8);put(.38,0,.075,1.22,0,.25,.8);put(.38,wide,0,.95,.24,.482,.8);
-      put(.74,-.62*wide,.01,1,-.2,.105,.64);put(.74,.62*wide,.01,1,.2,.395,.64);
+      put(0,0,0,1.08,0,.25,.992);
+      put(.38,-wide,0,.93-wing,-.32,.018,.8);
+      put(.38,wide,0,.93+wing,.32,.482,.8);
+      put(.74,-.62*wide,.01,.98-wing,-.25,.105,.64);
+      put(.74,.62*wide,.01,.98+wing,.25,.395,.64);
       put(1,0,.03,1.05,0,.25,.508);
       for(const i of TRIS)I.push(first+i);
     }
   });
+  if(I.length-index.count!==hulls.length*LEAVES*TRIS.length)return source;
   const g=new T.BufferGeometry();
   g.setAttribute('position',new T.Float32BufferAttribute(P,3));
   g.setAttribute('normal',new T.Float32BufferAttribute(N,3));

@@ -1,9 +1,9 @@
 import {stoneSkin,ROCK} from './splash-sandstone.js?v=0.1513.0-dev';
-import {staticSpatialBatchSliced} from './spatial-batch.js?v=0.1630.0-dev';
-import {parkAsset} from './park-assets.js?v=0.1630.0-dev';
+import {staticSpatialBatchSliced} from './spatial-batch.js?v=0.1731.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1731.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {part} from './models.js?v=0.1630.0-dev';
-import {rockShadows} from './terrain-shadow-art.js?v=0.1630.0-dev';
+import {part} from './models.js?v=0.1731.0-dev';
+import {rockShadows} from './terrain-shadow-art.js?v=0.1731.0-dev';
 
 const stone=new T.MeshStandardMaterial({vertexColors:true,flatShading:false,roughness:.94,metalness:0});
 const mix=(a,b,t)=>a+(b-a)*t;
@@ -468,6 +468,89 @@ function divide(parent,C,line,wet,rockParent=parent){
     new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.86,metalness:0}),rockParent.userData.driftMine);
 }
 
+// WestRim in Monument a51f82302e70. Recut the rounded crown after the
+// survey shear, before first upload. The two sides share the same cap.
+// Leave the end fans and every face touching the 31 m shadow cut intact.
+function westCrown(g){
+  const {position:p,normal:n,color:c,uv}=g.attributes;
+  if(p.count!==1016||g.index.count!==6084||!c||!n||!uv)return;
+  // Stations 6–24 on the 39 x 26 sweep, north to south. Top elevation,
+  // projection towards the street and iron stain. A narrow chimney,
+  // a low notch and a split table with a taller western horn.
+  const cut=[
+    [35.5,.4,.84],[39.7,1.1,1],[40.3,1.28,1.04],[37.9,.69,.86],
+    [35.3,.26,.68],[34.6,.34,.74],[36.2,.73,.91],[36.7,.48,.79],
+    [40.2,.86,.88],[43.3,1.58,1],[43.6,1.91,1.03],[43.78,.93,.76],
+    [47.3,1.42,.93],[49.2,1.95,1],[48.7,1.72,.95],[43.2,.61,.69],
+    [42.7,1.43,.94],[41.8,1.05,.89],[37.1,.64,.77]
+  ];
+  // Only split the exported strip if its crest still has the same winding.
+  const first=p.count,count=cut.length+2;
+  for(let i=0;i<count-1;i++){
+    const j=26*(i+5)+12;
+    if([j,j+1,j+26,j+26,j+1,j+27].some((k,t)=>g.index.getX(6*j+t)!==k))return;
+  }
+  const footAt=i=>i>=9&&i<=17 ? 8 : i>=4&&i<=7 ? 10 : 9;
+  for(let i=0;i<cut.length;i++){
+    const [top,reach,gain]=cut[i],start=(i+6)*26;
+    // More of the arch clears the shadow cut under the high table.
+    const foot=footAt(i);
+    for(const side of [1,-1]){
+      const id=k=>start+(side===1?k:25-k);
+      const base=id(foot),edge=id(25-foot),x=p.getX(base),y=p.getY(base),z=p.getZ(base);
+      const height=top-y,lip=top-.39-.12*cos(i*2);
+      const rows=[[lip,.72,1.12],[top,.38,1.18]];
+      // The light, resistant bed runs through the high table. Cut a
+      // dark setback immediately above its lip and let it die at the ends.
+      if(foot===8){
+        const bed=39.8-.23*(i-12)+.22*sin(2*i);
+        rows.unshift([bed,1.08,1.21],[bed+.62,.78,.8]);
+      }else if(foot===9)rows.unshift([y+.55*height,.84,.87]);
+      for(let j=0;j<rows.length;j++){
+        const [Y,depth,tint]=rows[j],k=id(foot+1+j);
+        const t=j===rows.length-1 ? .13 : j===rows.length-2 ? .09 : .04;
+        const d=side*depth*reach*(side>0?1:.65);
+        p.setXYZ(k,x+d+t*(p.getX(edge)-x),Y,z+.32*d+t*(p.getZ(edge)-z));
+        uv.setXY(k,uv.getX(base),uv.getY(base)-side*.12*(Y-y));
+        const light=gain*tint;
+        c.setXYZ(k,min(1,.87*light),.29*light*light,.115*light*light);
+      }
+    }
+  }
+  // Unwrap the cap separately. Let the map run up both faces and across
+  // the top at stone scale, without a stretched or reversed strip.
+  for(const [name,a] of Object.entries(g.attributes)){
+    const w=a.itemSize,v=new a.array.constructor((first+2*count)*w);
+    v.set(a.array);
+    for(let i=0;i<count;i++){
+      const j=(26*(i+5)+12)*w;
+      v.set(a.array.subarray(j,j+2*w),(first+2*i)*w);
+    }
+    g.setAttribute(name,new T.BufferAttribute(v,w,a.normalized));
+  }
+  const a=new T.Vector3(),b=new T.Vector3(),last=new T.Vector3();
+  let run=0;
+  for(let i=0;i<count;i++){
+    const j=26*(i+5)+12,k=first+2*i;
+    a.fromBufferAttribute(p,j);b.fromBufferAttribute(p,j+1);
+    const width=.06*a.distanceTo(b);
+    a.lerp(b,.5);
+    if(i)run+=.11*a.distanceTo(last);
+    last.copy(a);
+    g.attributes.uv.setXY(k,run,width).setXY(k+1,run,-width);
+    if(i<count-1)g.index.array.set([k,k+1,k+2,k+2,k+1,k+3],6*j);
+  }
+  g.computeVertexNormals();
+  // Retain the artist's normals on the original flanks and end fans.
+  const normal=g.attributes.normal;
+  for(let i=0;i<first;i++){
+    const station=Math.floor(i/26)-6,row=i%26;
+    if(station<0||station>=cut.length||min(row,25-row)<footAt(station))
+      normal.setXYZ(i,n.getX(i),n.getY(i),n.getZ(i));
+  }
+  g.computeBoundingBox();g.computeBoundingSphere();
+}
+
 // Same transverse shear as the survey. Transform the authored normals
 // by the inverse transpose, preserving split UV seams and smooth bedding.
 // The wet divide, adit and socket are all outside this operation.
@@ -534,6 +617,7 @@ export function canyonRidge(parent,d){
       });
       extendReturn(cliffs[1],C,true);
       extendReturn(cliffs[4],C);
+      westCrown(cliffs[4].geometry);
       for(const cliff of cliffs.slice(0,2))socket(cliff,d.mine);
       parent.add(asset);
       // HighDesert can settle on either side of the junction event.

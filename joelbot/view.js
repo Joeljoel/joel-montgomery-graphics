@@ -1,15 +1,20 @@
-import {mineView,haul} from './minecart-view.js?v=0.1630.0-dev&crash=1&rideHealth=1&wheelSparks=1';
-import {poolLockers} from './coin-lockers.js?v=1';
+import {beginSummitRailWide,endSummitRailWide} from './summit-rail-wide.js?v=0.1731.0-dev';
+import {mineView,haul} from './minecart-view.js?v=0.1731.0-dev&crash=1&rideHealth=1&wheelSparks=1';
+import {poolLockers} from './coin-lockers.js?v=locker-art-1639';
 import {canyonController,canyonSet,splashPaint} from './canyon-opening.js?v=0.1537.0-dev&canyon=3&departure=1&grip=1&flourish=2';
-import {entryBeats} from './animation.js?v=0.1630.0-dev';
+import {entryBeats} from './animation.js?v=0.1731.0-dev';
 import {wheelObstructs} from './wheel-camera-cutaway.js?v=0.1278.0-dev';
-import {gateSceneryDepth} from './scenery-shadows.js?v=0.1630.0-dev';
+import {gateSceneryDepth} from './scenery-shadows.js?v=0.1731.0-dev';
 import {uploadGuestPrefix as uploadPackedPrefix} from './guest-upload.js?v=0.788.0-dev';
-import {parkCoinPass} from './park-coin-pass.js?v=0.1630.0-dev';
-import {worksOccludedRender} from './works-occlusion.js?v=0.1630.0-dev';
+import {parkCoinPass} from './park-coin-pass.js?v=0.1731.0-dev';
+import {worksEntryEye} from './crowd.js?v=0.1731.0-dev&npc=1';
+import {worksOccludedRender} from './works-occlusion.js?v=0.1731.0-dev';
+import {withWaveSouvenirOcclusion} from './wave-souvenir-occlusion.js?v=0.1731.0-dev';
+import {withSummitRidgeOcclusion} from './summit-ridge-occlusion.js?v=0.1731.0-dev';
+import {withSummitMainFrustum} from './summit-main-frustum.js?v=0.1731.0-dev';
 import {clearArm as solidArm,freePivot,lensRadius} from './camera-boom.js?v=0.1424.0-dev&mill=1';
-import {southArm,southPivot as southWall} from './pond-south.js?v=0.1630.0-dev';
-import {divideArm,dividePivot} from './pond-divide.js?v=0.1630.0-dev';
+import {southArm,southPivot as southWall} from './pond-south.js?v=0.1731.0-dev';
+import {divideArm,dividePivot} from './pond-divide.js?v=0.1731.0-dev';
 // The pond's south and divide stone is art without a collider, so the boom checks it as well.
 const southPivot=(a,pad,origin)=>{southWall(a,pad,origin);dividePivot(a,pad,origin)};
 const clearArm=(d,a,e,pad,candidates)=>{const t=solidArm(d,a,e,pad,candidates);return t&&Math.min(t,southArm(a,e,pad,d.origin),divideArm(a,e,pad,d.origin))};
@@ -19,37 +24,37 @@ const cameraExpandedRequested=cameraChoice!=="legacy"&&cameraChoice!=="smooth";
 const cameraSmoothRequested=cameraChoice!=="legacy";
 const cameraSmoothMode=()=>globalThis.__cameraSmoothPilot??cameraSmoothRequested;
 import {enemyBreaks} from './enemy-break.js?v=0.659.0-dev';
-import {wonderAt} from './opening-montage.js?v=0.1630.0-dev&npc=1';
-import {bayCamera} from './chase-bay.js?v=0.1630.0-dev';
+import {wonderAt} from './opening-montage.js?v=0.1731.0-dev&npc=1';
+import {bayCamera} from './chase-bay.js?v=0.1731.0-dev';
 import {setEnemyLight} from './enemy-finishes.js?v=0.386.0-dev';
 import {guestLighting} from './guest-art.js?v=0.1513.0-dev-style1161-hull1162';
-import {disturbFilm} from './slide-flow.js?v=0.1630.0-dev';
-import {rideCue,rideGrip} from './summit-ride-pose.js?v=0.1630.0-dev';
+import {disturbFilm} from './slide-flow.js?v=0.1731.0-dev';
+import {rideCue,rideGrip} from './summit-ride-pose.js?v=0.1731.0-dev';
 import {moveTrails} from './motion.js?v=0.1513.0-dev';
-import {bowlLabView} from './bowl-lab-view.js?v=0.1630.0-dev';
+import {bowlLabView} from './bowl-lab-view.js?v=0.1731.0-dev';
 import {cutaway,frameCut,plazaLens} from './opening-cuts.js?v=0.1537.0-dev&npc=1';
-import {arrivalSet,streetInView} from './robotopia-arrival.js?v=0.1630.0-dev';
-import {finalePose,finaleStage} from './completion-view.js?v=0.1630.0-dev&departure=6';
+import {arrivalSet,streetInView} from './robotopia-arrival.js?v=0.1731.0-dev';
+import {finalePose,finaleStage} from './completion-view.js?v=0.1731.0-dev&departure=6';
 import {propulsion} from './thrust.js?v=0.1513.0-dev&departure=7';
-import {rideCourse,spinTrail} from './ride.js?v=0.1630.0-dev';
-import {finish,lightPark,sunDirection,contact,lagoon} from './lighting.js?v=0.1630.0-dev';
+import {rideCourse,spinTrail} from './ride.js?v=0.1731.0-dev';
+import {finish,lightPark,sunDirection,contact,lagoon} from './lighting.js?v=0.1731.0-dev';
 import * as T from './vendor/three.module.min.js';
-import {splashSky} from './splash-sky.js?v=0.1630.0-dev';
+import {splashSky} from './splash-sky.js?v=0.1731.0-dev';
 import {createLightingTrial,lightingTrialOptions,preserveTrialColor,trialRegion} from './lighting-trial.js';
-import {parkFinishes} from './park-finishes.js?v=0.1630.0-dev';
+import {parkFinishes} from './park-finishes.js?v=0.1731.0-dev';
 import {setFaceGloss} from './enemy-face.js?v=0.323.0-dev';
-import {popStarView,posePopStar} from './pop-star-view.js?v=0.1630.0-dev';
-import {secondaryGearView,poseSecondaryGear} from './secondary-gear-view.js?v=0.1630.0-dev';
-import {playerArt} from './player-art.js?v=0.1630.0-dev&cap=1';
-import {deathView} from './death-view.js?v=0.1630.0-dev';
-import {robot,part,box,ring,rod,bake} from './models.js?v=0.1630.0-dev';
+import {popStarView,posePopStar} from './pop-star-view.js?v=0.1731.0-dev';
+import {secondaryGearView,poseSecondaryGear} from './secondary-gear-view.js?v=0.1731.0-dev';
+import {playerArt} from './player-art.js?v=0.1731.0-dev&cap=1';
+import {deathView} from './death-view.js?v=0.1731.0-dev';
+import {robot,part,box,ring,rod,bake} from './models.js?v=0.1731.0-dev';
 // Share the same immutable patrol kit loader used by the park and opening cuts.
 // Per-actor shell materials, transforms, and animation state remain private.
-import {patrol} from './models.js?v=0.1630.0-dev';
-import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.1630.0-dev';
-import {bossEffects} from './boss-view.js?v=0.1630.0-dev';
-import {chaseEffects} from './chase-view.js?v=0.1630.0-dev';
-import {worksFinaleCamera} from './works-chase-view.js?v=0.1630.0-dev';
+import {patrol} from './models.js?v=0.1731.0-dev';
+import {throwerPatrol,throwerEffects} from './thrower-view.js?v=0.1731.0-dev';
+import {bossEffects} from './boss-view.js?v=0.1731.0-dev';
+import {chaseEffects} from './chase-view.js?v=0.1731.0-dev';
+import {worksFinaleCamera} from './works-chase-view.js?v=0.1731.0-dev';
 import {clubCloseup} from './club-closeup.js?v=0.1353.0-dev';
 import {wetTrail} from './wet-trail.js?v=0.1513.0-dev';
 import {park as buildPracticePark} from './park.js?v=0.1513.0-dev';
@@ -102,7 +107,8 @@ function createToken(heart,special){
   }
   const geo=new T.ExtrudeGeometry(shape,{depth:.084,bevelThickness:.009,bevelSize:.011,bevelSegments:2});
   part(g,geo,heart?c:0xfff19b,0,0,-.042);
-  const token=bake(g);
+  // Keep the exact original expanded corners and reuse the indexed wheel/rim vertices.
+  const token=bake(g,heart?0:2748);
   finish(token.material,heart?'lacquer':'brass');
   preserveTrialColor(token.material);
   return token;
@@ -469,11 +475,11 @@ function water(scene,pool,loop,calm){
     pos.needsUpdate=true;surface.geometry.computeVertexNormals();
   };
 }
-import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1630.0-dev&mill=3&npc=1&canyon=3&departure=2&swim=af6c38491d90&pondDrive=2';
+import {greyboxView,greyboxViewAsync} from './greybox-view.js?v=0.1731.0-dev&mill=3&npc=1&canyon=3&departure=2&swim=af6c38491d90&pondDrive=2';
 import {overheadWater} from './overhead-water.js?v=0.1036.0-dev';
-import {landView} from './world.js?v=0.1630.0-dev';
-import {slideParkView} from './demo.js?v=0.1630.0-dev';
-import {perf,perfRenderer} from './perf-diag.js?v=0.1630.0-dev&pause=1&stall=1';
+import {landView} from './world.js?v=0.1731.0-dev';
+import {slideParkView} from './demo.js?v=0.1731.0-dev';
+import {perf,perfRenderer} from './perf-diag.js?v=0.1731.0-dev&pause=1&stall=1';
 let layoutStage=null; // ?summitlayout=wide only
 import {installWaveGPU} from './wave-gpu-safety.js?v=0.1039.0-dev';
 // Two bounded batches for the pump, water and impact. Use the animated palm
@@ -1147,7 +1153,7 @@ export function createView(game){
         current=rigs.get(e.kind);
         if(!current){
           const group=sleepHiddenPatrol(new T.Group());parent.add(group);
-          current={kind:e.kind,group,animate:e.kind==='thrower'?throwerPatrol(group):patrol(group,e.kind==='basic'&&e.roster?undefined:e.kind,true,undefined,true,paint)};
+          current={kind:e.kind,group,animate:e.kind==='thrower'?throwerPatrol(group):patrol(group,e.kind==='basic'&&e.roster?undefined:e.kind,true,undefined,true,paint,true)};
           sleepHiddenPatrol(group.children[0]);
           rigs.set(e.kind,current);
         }
@@ -1158,13 +1164,15 @@ export function createView(game){
     animate.breakRoot=()=>current?.group.children[0];
     return animate;
   }
+  const hallFrustum=new T.Frustum(),hallMatrix=new T.Matrix4();
+  const hallBot=new T.Sphere(new T.Vector3(),2),hallLook=new T.Vector3();
   const patrols=actors.map((e,i)=>{
     const parent=enemyParents[i];
     const paint=enemyPaint(e,i);
     if(e.escort||e.roster||e.escortGun)return bayRig(parent,paint);
     const slot=parent.children.length;
     const animate=e.kind==='thrower'?throwerPatrol(parent):patrol(parent,e.kind,e.starter,
-      e===canyonPreview?'canyon':costumedPatrols.has(e)?'splash':undefined,true,paint);
+      e===canyonPreview?'canyon':costumedPatrols.has(e)?'splash':undefined,true,paint,true);
     const root=sleepHiddenPatrol(parent.children[slot]);
     animate.breakRoot=()=>root;return animate;
   });
@@ -1579,7 +1587,7 @@ export function createView(game){
   });
   let drawn=null;
   const overhead=overheadWater(scene);
-  function draw(s,hubStamp){
+  function draw(s,hubStamp,parkMark){
     // Draw the opening composition live before the timed picture takes over.
     if(cut?.preroll)s.canyonCut=cut.preroll;
     drawn=s;
@@ -1593,8 +1601,8 @@ export function createView(game){
     if(game.demo?.greybox&&!shell)shell=greyboxView(scene,game.demo,player,water,finishAsset,warmGhost);
     if(game.demo?.summitLayout?.wide&&!layoutStage){
       layoutStage={};
-      import('./summit-climb-wide-view.js?v=0.1630.0-dev').then(m=>Object.assign(layoutStage,m.summitLayoutView(scene,game.demo))).catch(e=>console.error('Summit layout view',e));
-      if(game.demo.summitAscent)import('./summit-ascent-wide-view.js?v=0.1630.0-dev').then(m=>{layoutStage.ascent=m.summitAscentView(scene,game.demo.summitAscent)}).catch(e=>console.error('Summit ascent view',e));
+      import('./summit-climb-wide-view.js?v=0.1731.0-dev').then(m=>Object.assign(layoutStage,m.summitLayoutView(scene,game.demo))).catch(e=>console.error('Summit layout view',e));
+      if(game.demo.summitAscent)import('./summit-ascent-wide-view.js?v=0.1731.0-dev').then(m=>{layoutStage.ascent=m.summitAscentView(scene,game.demo.summitAscent)}).catch(e=>console.error('Summit ascent view',e));
     }
     hubStamp?.(0);
     if(game.demo?.greybox)layoutStage?.ascent?.update(s.elapsed);
@@ -2209,7 +2217,7 @@ export function createView(game){
     const tour=showing?shell?.montage?.frame(camera,happy.montage.time):(shell?.montage?.clear(),null);
     death.ready(s);
     hubStamp?.(2);
-    repair?.(s,camera);world?.(s,camera);shell?.(s,camera,false,true,hubStamp);
+    repair?.(s,camera);world?.(s,camera);shell?.(s,camera,false,true,hubStamp,parkMark);
     hubStamp?.(8);
     // Thrust and impact offsets happen after collision. Fade them out
     // with the Nook blend to hold the fixed lens clear of the fence.
@@ -2570,7 +2578,7 @@ export function createView(game){
       }else if(camera.view?.enabled)camera.clearViewOffset();
     }
     if(chase?.active&&!s.free)bayCamera(camera,chase,player);
-    if(game.demo?.greybox&&!s.free)worksFinaleCamera(camera,game.demo,player,s.time);
+    if(game.demo?.greybox&&!s.free)worksFinaleCamera(camera,game.demo,player,s.time,s.hitPulse);
     if(!s.free)stage(s,player,canvas.clientWidth,canvas.clientHeight);
     death.stage(s,player,canvas.clientWidth,canvas.clientHeight);
     if(s.admission)street.enter(camera,player,s.admission);
@@ -2598,7 +2606,11 @@ export function createView(game){
     const indoor=park&&(riding?inBore:inClub||gallery||s.pipeAge||s.fitAmount||
       (hall&&player.y<hall.roof&&player.x-park.origin>=hall.x0&&player.x-park.origin<=hall.x1&&player.z>=hall.z0&&player.z<=hall.z1)||
       (player.y<13&&park.shop.inside(player,4.6,0)));
-    scene.fog=deep?submerged:globalThis.captureNoFog?null:park?(indoor?parkAir:outdoorAir):game.audioLab?labAir:air;drawSky(camera,s.time,!deep,!!park);
+    // Cross the blind turn with the lens, before the hall opens at z=38.
+    // Keep player-based indoor lighting and HUD decisions separate.
+    const eye=camera.position,entry=park&&worksEntryEye(park,eye);
+    const hallAir=indoor||entry&&!s.free&&!riding&&camera.getWorldDirection(hallLook).x>0;
+    scene.fog=deep?submerged:globalThis.captureNoFog?null:park?(hallAir?parkAir:outdoorAir):game.audioLab?labAir:air;drawSky(camera,s.time,!deep,!!park);
     scene.background.set(deep?0x0884b0:0x72cfff);
     if(lightingTrialOptions?.environment){
       const focus=s.free?camera.position:tour?tour.focus:player;
@@ -2611,6 +2623,10 @@ export function createView(game){
     for(const {map,group} of layers)group.visible=!!map.active;
     hubStamp?.(9);
     breaks.begin(s);
+    // Only the open elbow and adjoining pump floor have this long view.
+    const longHall=entry||park&&park.works.shutter.broken&&eye.y<20&&
+      eye.x>=park.origin+79&&eye.x<park.origin+177&&eye.z>=28&&eye.z<=64;
+    let hallReady=false;
     patrols.forEach((animate,i)=>{
       const e=actors[i];
       if(e.scrubDrop||e.deckCrew||e.ambush&&(e.tutorial||e.kind!=='flyer'))landingPad(e);
@@ -2618,7 +2634,25 @@ export function createView(game){
       if(tour||inClub&&!e.club){const root=animate.breakRoot();if(root)root.visible=false;enemyShades[i](0,0,0,null);return}
       // Roster bots build on first approach and stop animating and drawing once well out of reach.
       if(e.roster){
-        const root=animate.breakRoot(),far=(e.x-camera.position.x)**2+(e.z-camera.position.z)**2>76*76;
+        const root=animate.breakRoot();
+        let far=(e.x-eye.x)**2+(e.z-eye.z)**2>76*76;
+        if(far&&longHall&&!e.dead&&e.x>eye.x&&(e.zone?.name==='hall'||e.zone?.name==='press')){
+          // The near cheek starts at x=67 and the far cheek ends at 79.
+          // Project the expanded bot through both, leaving a metre of
+          // clearance for the fitted lining before a silhouette can show.
+          const x=eye.x-park.origin,dx=e.x-eye.x;
+          const screened=x<67&&eye.z<37&&(37-eye.z)*(dx-2)>(67-x)*(e.z+2-eye.z)||
+            x<79&&(eye.z-49)*(dx+2)+(79-x)*(e.z-2-eye.z)>0;
+          if(!screened){
+            if(!hallReady){
+              camera.updateMatrixWorld();
+              hallFrustum.setFromProjectionMatrix(hallMatrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+              hallReady=true;
+            }
+            hallBot.center.set(e.x,e.y+.8,e.z);
+            far=!hallFrustum.intersectsSphere(hallBot);
+          }
+        }
         if((far||e.dead&&!root)&&!e.escortGun?.projectiles.length){if(root)root.visible=false;enemyShades[i](0,0,0,null);return}
       }
       const shattered=breaks.observe(e,s,camera,animate.breakRoot(),enemyParents[i]);
@@ -2663,7 +2697,7 @@ export function createView(game){
     if(tour&&!tour.joelbot)model.visible=false;
     shell?.finishApproach?.(camera);
     if(!s.admission&&streetInView(game.demo,camera,player,s.free))(street??=arrivalSet(scene,game.demo.tutorial.spawn)).court(s.time);
-    shell?.finishWave?.(camera);
+    shell?.finishWave?.(camera,parkMark);
     hubStamp?.(11);
     shell?.chooseSpatial?.(camera,renderer);
     hubStamp?.(12);
@@ -2713,7 +2747,9 @@ export function createView(game){
       const plants=clearView&&s.health&&!s.death&&model.visible&&!s.admission&&!mill&&shell?.tutorialPlants?.();
       if(plants)sightlineClip(true,tutorialPlantClip,plants);
       const drawPark=game.demo?.greybox&&game.demo.active?animateTokens.renderPark:worksOccludedRender;
-      drawPark(renderer,scene,camera,shell?.wallOccluders?.(),shell?.arenaOccluders?.(),shell?.pondOccluders?.(),shell?.tutorialOccluders?.(),shell?.pressureOccluders?.());
+      const railScope=beginSummitRailWide(renderer,scene,camera,clearView&&!s.free&&s.health&&!s.death&&!coinCut);try{
+      withWaveSouvenirOcclusion(renderer,scene,camera,clearView&&!s.free&&s.health&&!s.death&&!coinCut,()=>withSummitRidgeOcclusion(renderer,scene,camera,clearView&&!s.free&&s.health&&!s.death&&!coinCut,()=>withSummitMainFrustum(renderer,scene,camera,()=>drawPark(renderer,scene,camera,shell?.wallOccluders?.(),shell?.arenaOccluders?.(),shell?.pondOccluders?.(),shell?.tutorialOccluders?.(),shell?.pressureOccluders?.()))));
+      }finally{endSummitRailWide(railScope)}
     }finally{
       tutorialPlantClip.on.value=0;
       if(splash)splash.follow.value=false;

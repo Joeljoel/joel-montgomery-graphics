@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {indexStaticStone} from './exact-static-index.js?v=0.1630.0-dev';
+import {indexStaticStone} from './exact-static-index.js?v=0.1731.0-dev';
 
 // Machinery pit under the Filter Works east room. Room-local coordinates.
 // Three tiers from perimeter.pit.bays: raised press and gear shelves on open
@@ -63,14 +63,57 @@ function gearGeometry(){
   return b.build();
 }
 function rollerGeometry(){
-  const b=batch();
-  b.add(tube,IRON,at(0,0,0,0,0,Math.PI/2,.98,6.2,.98));
-  for(const x of [-3,3])b.add(tube,AMBER,at(x,0,0,0,0,Math.PI/2,1.07,.24,1.07));
-  for(let i=0;i<6;i++)for(let j=0;j<7;j++){
-    const a=(j+(i%2)*.5)/7*Math.PI*2;
-    b.add(pyramid,STEEL,at(-2.4+i*.96,1.2*Math.cos(a),1.2*Math.sin(a),a,0,0,.27,.56,.27));
+  // Machined profile: smooth around the axis, crisp at each turned edge.
+  // Fourteen flats seat every cutter square, including the half-stepped rows.
+  const xyz=[],normal=[],rgb=[],index=[],tint=new T.Color();
+  const put=(x,y,z,nx,ny,nz,color)=>{
+    tint.set(color);xyz.push(x,y,z);normal.push(nx,ny,nz);rgb.push(tint.r,tint.g,tint.b);
+  };
+  const band=(x0,r0,c0,x1,r1,c1,steps)=>{
+    const run=Math.hypot(x1-x0,r1-r0),nx=(r0-r1)/run,nr=(x1-x0)/run,start=xyz.length/3;
+    for(let i=0;i<steps;i++){
+      const a=(i+.5)/steps*Math.PI*2,y=Math.cos(a),z=Math.sin(a),p=start+i*2,q=start+(i+1)%steps*2;
+      put(x0,r0*y,r0*z,nx,nr*y,nr*z,c0);put(x1,r1*y,r1*z,nx,nr*y,nr*z,c1);
+      index.push(p,q,p+1,p+1,q,q+1);
+    }
+  };
+  band(-1.8,.98,IRON,1.8,.98,IRON,14);
+  for(const [x0,r0,c0,x1,r1,c1,steps] of [
+    [1.8,.98,DARK,1.84,1.07,AMBER,14],      // rolled lip
+    [1.84,1.07,AMBER,1.97,1.07,0xffc44a,14],// guard collar
+    [1.97,1.07,0xb06924,2,.81,DARK,14],     // turned face
+    [2,.81,IRON,2.36,.74,STEEL,14],         // tapered hub, worn edge
+    [2.36,.74,STEEL,2.43,.22,DARK,14],      // shoulder, closed under the journal root
+    [2.4,.33,DARK,2.5,.24,STEEL,10],        // journal root
+    [2.5,.24,STEEL,3.16,.24,IRON,10]        // journal, .02 inside the pedestal face
+  ]){
+    band(x0,r0,c0,x1,r1,c1,steps);
+    band(-x1,r1,c1,-x0,r0,c0,steps);
   }
-  return b.build();
+  // Flat-ground chisel cutters: blackened root, bright edge along the 1.48 sweep.
+  const flank=Math.hypot(.2,.54),end=Math.hypot(.15,.54);
+  for(let i=0;i<6;i++)for(let j=0;j<7;j++){
+    const x=-1.54+i*.616,a=(j+(i%2)*.5)/7*Math.PI*2,c=Math.cos(a),s=Math.sin(a);
+    const corner=(u,r,w,nu,nr,nw,color)=>put(x+u,r*c-w*s,r*s+w*c,nu,nr*c-nw*s,nr*s+nw*c,color);
+    for(const k of [-1,1]){
+      const f=xyz.length/3;
+      corner(-.24*k,.94,.2*k,0,.2/flank,.54*k/flank,DARK);
+      corner(.24*k,.94,.2*k,0,.2/flank,.54*k/flank,DARK);
+      corner(.09*k,1.48,0,0,.2/flank,.54*k/flank,0xdbe5e8);
+      corner(-.09*k,1.48,0,0,.2/flank,.54*k/flank,0xdbe5e8);
+      corner(.24*k,.94,.2*k,.54*k/end,.15/end,0,DARK);
+      corner(.24*k,.94,-.2*k,.54*k/end,.15/end,0,DARK);
+      corner(.09*k,1.48,0,.54*k/end,.15/end,0,0xdbe5e8);
+      index.push(f,f+1,f+2,f,f+2,f+3,f+4,f+5,f+6);
+    }
+  }
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
+  geo.setAttribute('normal',new T.Float32BufferAttribute(normal,3));
+  geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
+  geo.setIndex(index);
+  geo.computeBoundingBox();geo.computeBoundingSphere();
+  return geo;
 }
 function pistonGeometry(){
   const b=batch();

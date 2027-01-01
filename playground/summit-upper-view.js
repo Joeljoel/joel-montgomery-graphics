@@ -1,9 +1,9 @@
 // Physical plant above the rail. Positions, rail limits, pressure and broken
 // glass are all read from the encounter. No view timers drive gameplay.
-import {registerRaceStream} from './works-occlusion.js?v=0.1630.0-dev';
+import {registerRaceStream,registerExactInstanceFrustum} from './works-occlusion.js?v=0.1731.0-dev';
 import * as T from './vendor/three.module.min.js';
 import {finishBatch} from './enemy-finishes.js?v=0.386.0-dev';
-import {box,group,rod,ring,ball,bake,part} from './models.js?v=0.1630.0-dev';
+import {box,group,rod,ring,ball,bake,part} from './models.js?v=0.1731.0-dev';
 
 const navy=0x19364e,ink=0x10273a,steel=0x466c84,alloy=0xb4ced4,ivory=0xfff0ce,
   gold=0xffb51e,ochre=0xd77912,teal=0x087387,blue=0x199eb0;
@@ -266,7 +266,8 @@ function race(root,fix,w,{glow,flow,span,stream}){
   const floating=w.floats.map(b=>pontoon(root,fix,b,O,y,w.cannons[1].y+.04));
   const count=260,marks=new T.InstancedMesh(new T.SphereGeometry(1,6,4),glow(0xd8ffff,.68),count);
   marks.name='Surface drift';marks.frustumCulled=false;marks.instanceMatrix.setUsage(T.DynamicDrawUsage);root.add(marks);
-  const tmp=new T.Object3D(),particles=[];
+  const tmp=new T.Object3D(),particles=[],envelope=new T.Box3();
+  const publishBounds=registerExactInstanceFrustum(marks);
   function spawn(p,i,first){
     p.x=O+x0+.3+((i*7.1134+p.n*5.37)%(width-.6));p.n++;
     p.z=z0+1+(first?(i*1.3415)%(depth-2):0);p.age=first?1:0;
@@ -276,6 +277,7 @@ function race(root,fix,w,{glow,flow,span,stream}){
     for(const update of floating)update();
     reverse.offset.y=(reverse.offset.y-dt*1.42)%1;
     surface.offset.y=(surface.offset.y+dt*1.19)%1;
+    envelope.makeEmpty();let extent=0;
     for(let i=0;i<count;i++){
       const p=particles[i],v=w.current(p);p.age+=dt;p.x+=dt*v.x;p.z+=dt*v.z;
       if(p.z>z-.56)p.z=z-.56;
@@ -285,8 +287,9 @@ function race(root,fix,w,{glow,flow,span,stream}){
       tmp.position.set(p.x-O,y+.016,p.z);tmp.rotation.y=Math.atan2(v.x,v.z);
       tmp.scale.set(r,.014,r*(1+Math.hypot(v.x,v.z)*(.47+.29*(i%5))));
       tmp.updateMatrix();marks.setMatrixAt(i,tmp.matrix);
+      envelope.expandByPoint(tmp.position);extent=Math.max(extent,Math.abs(tmp.scale.x),Math.abs(tmp.scale.y),Math.abs(tmp.scale.z));
     }
-    marks.instanceMatrix.needsUpdate=true;
+    marks.instanceMatrix.needsUpdate=true;publishBounds(envelope.expandByScalar(extent+.02));
   };
 }
 
@@ -322,15 +325,79 @@ function gallery(fix,b,O,i){
     box(fix,ivory,x,y-.019,z+k*(d/2-.095),w-.52,.05,.19);
   }
 }
+// Turned cannon pedestal. Exactly the 4,080 corners of the former stacked rods,
+// so both plant bakes keep their indexed corner counts, draws and casters.
 function post(fix,c){
-  const {x,y,z,riser:h}=c;
-  rod(fix,navy,x,y+h*.5,z,1.06,h);
-  for(const [v,r,C] of [[.08,1.19,steel],[.21,1.13,ochre],[h-.24,1.13,ivory],[h-.09,1.2,gold]])
-    rod(fix,C,x,y+v,z,r,.15);
-  for(let i=0;i<12;i++){
-    const a=i*Math.PI/6;
-    rod(fix,teal,x+1.02*Math.sin(a),y+h/2,z+1.02*Math.cos(a),.101,h-.38);
+  const {x,y,z,riser:h}=c,tau=2*Math.PI,n=32;
+  let P=[],N=[],I=[];
+  const vertex=(px,py,pz,nx,ny,nz)=>{
+    const l=Math.hypot(nx,ny,nz);P.push(px,py,pz);N.push(nx/l,ny/l,nz/l);
+  };
+  const mount=paint=>{
+    const g=new T.BufferGeometry();
+    g.setAttribute('position',new T.Float32BufferAttribute(P,3));
+    g.setAttribute('normal',new T.Float32BufferAttribute(N,3));
+    g.setIndex(I);part(fix,g,paint,x,y,z);P=[];N=[];I=[];
+  };
+  // Radius, height, paint of the band ending here, rolled edge. A rolled
+  // edge borrows the normals of its two neighbours.
+  const profile=[[1.19,0],[1.19,.085,steel],[1.165,.11,steel,1],[1.13,.11,steel],
+    [1.13,.235,ochre],[1.108,.262,ochre,1],[1.055,.278,ochre],[1.055,h-.345,navy],
+    [1.108,h-.325,ivory],[1.13,h-.298,ivory,1],[1.13,h-.185,ivory],[1.095,h-.165,ivory],
+    [1.175,h-.165,gold],[1.2,h-.14,gold,1],[1.2,h-.055,gold],[1.172,h-.03,gold,1],
+    [1.06,h,navy],[0,h,navy]];
+  const face=j=>{
+    const [r,v]=profile[j-1],[R,V]=profile[j];
+    return [V-v,r-R].map(k=>k/Math.hypot(V-v,r-R));
+  };
+  for(let j=1;j<profile.length;j++){
+    const [r,v]=profile[j-1],[R,V,paint,rolled]=profile[j],at=P.length/3;
+    for(const [q,height,[out,rise]] of [[r,v,face(rolled?j-1:j)],[R,V,face(rolled?j+1:j)]])for(let i=0;i<n;i++){
+      const a=i*tau/n,s=Math.sin(a),k=Math.cos(a);
+      vertex(q*s,height,q*k,out*s,rise,out*k);
+    }
+    for(let i=0;i<n;i++){
+      const o=(i+1)%n;
+      I.push(at+i,at+o,at+n+i);
+      if(R)I.push(at+n+i,at+o,at+n+o);
+    }
+    if(profile[j+1]?.[2]!==paint)mount(paint);
   }
+  // Eight cast ribs, half round across and feathered into the barrel at both
+  // ends. Their edges sit just below its facets.
+  const foot=.27,head=h-.34,ramp=.2*(head-foot);
+  for(let i=0;i<8;i++){
+    const a=i*tau/8,at=P.length/3,S=Math.sin(a),K=Math.cos(a);
+    vertex(1.043*S,foot,1.043*K,S,-.35,K);
+    for(const v of [foot+ramp,head-ramp])for(let j=0;j<6;j++){
+      const q=j/2.5-1,b=a+.105*q,r=1.043+.078*Math.cos(Math.PI*q/2);
+      const lean=.078*Math.PI/.21*Math.sin(Math.PI*q/2)/r,s=Math.sin(b),k=Math.cos(b);
+      vertex(r*s,v,r*k,s+lean*k,0,k-lean*s);
+    }
+    vertex(1.043*S,head,1.043*K,S,.35,K);
+    for(let j=1;j<6;j++)I.push(at,at+j+1,at+j,at+j,at+j+1,at+j+6,
+      at+j+6,at+j+1,at+j+7,at+j+6,at+j+7,at+13);
+  }
+  mount(teal);
+  // Crowned hex heads retain the bearing collar, one between each pair of
+  // ribs. Up here they clear the service main and both floor-level returns.
+  for(let i=0;i<8;i++){
+    const a=(i+.5)*tau/8,s=Math.sin(a),k=Math.cos(a);
+    const bolt=(out,r,b,no,nr,nb=b)=>{
+      const u=r*Math.cos(b),d=nr*Math.cos(nb);
+      vertex(out*s+u*k,h-.2415+r*Math.sin(b),out*k-u*s,no*s+d*k,nr*Math.sin(nb),no*k-d*s);
+    };
+    for(let j=0;j<6;j++){
+      const b=j*tau/6,e=b+tau/6,at=P.length/3;
+      for(const out of [1.118,1.152])for(const q of [b,e])bolt(out,.046,q,0,1,b+tau/12);
+      I.push(at,at+1,at+2,at+2,at+1,at+3);
+    }
+    const at=P.length/3;
+    for(let j=0;j<6;j++)bolt(1.152,.046,j*tau/6,1,.35);
+    bolt(1.162,0,0,1,0);
+    for(let j=0;j<6;j++)I.push(at+j,at+(j+1)%6,at+6);
+  }
+  mount(steel);
 }
 // West-bank sluice. Four indexed batches share the park's coating shader and
 // existing local reflection cards. All profiles are in metres, facing local +Z.

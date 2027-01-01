@@ -1,7 +1,8 @@
 import * as T from './vendor/three.module.min.js';
-import {wagonWheel} from './minecart-geometry.js?v=0.1630.0-dev&crash=1&art=2&works=1&wheelSparks=1&hazards=1';
+import {emberBatch,contactGlow} from './canyon-wheel-fx.js?v=embers1';
+import {wagonWheel} from './minecart-geometry.js?v=0.1731.0-dev&crash=1&art=2&works=1&wheelSparks=1&hazards=1';
 
-const capacity=80,gravity=29;
+const capacity=768,gravity=29;
 const seed=0x5fc178d3,railStart=-4;
 const railMasks=new WeakMap();
 
@@ -20,25 +21,14 @@ function railMask(R){
 
 export function rideWheelSparks(root,R){
   const rails=railMask(R);
-  const mesh=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial({toneMapped:false}),capacity);
-  mesh.name='Ride wheel sparks';
-  mesh.frustumCulled=false;
-  mesh.count=0;
-  mesh.visible=false;
-  mesh.setColorAt(0,new T.Color());
-  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
-  mesh.instanceColor.setUsage(T.DynamicDrawUsage);
-  root.add(mesh);
-
-  // Match the unlit steel streaks and flame colors of the terminal brake.
-  const hot=[0xfff9df,0xffad31,0xff7815,0xfff8a1].map(hex=>new T.Color(hex));
-  const ember=new T.Color(0xff6811),cool=new T.Color(0xff4608),color=new T.Color();
+  const sparks=emberBatch(root,'Ride wheel sparks',capacity);
+  const glow=contactGlow(root),rear=new T.Vector3(),steel=new T.Vector3();
   const pool=Array.from({length:capacity},()=>({x:0,y:0,z:0,vx:0,vy:0,vz:0,
-    birth:0,life:0,width:0,length:0,heat:0,ember:false}));
-  const streak=new T.Object3D(),axis=new T.Vector3(0,0,1),dir=new T.Vector3();
+    birth:0,life:0,radius:0,heat:0,tail:0}));
   const contact=new T.Vector3(),velocity=new T.Vector3(),railRotation=new T.Quaternion();
   const railEuler=new T.Euler(0,0,0,'YXZ');
 
+  let flashUntil=-1,flashSide=0,flashPower=0,grinding=0;
   let run,clock=-1,lastLand=0,boarded=false,faults=0,phase;
   let live=0,random=seed,scrapeAt=-1,leanSide=0,bankSide=0,wobbleSide=0,steer=0;
   function rand(){
@@ -53,13 +43,18 @@ export function rideWheelSparks(root,R){
     lastLand=faults=live=leanSide=bankSide=wobbleSide=steer=0;
     boarded=false;
     random=seed;
-    mesh.count=0;
-    mesh.visible=false;
+    flashUntil=-1;grinding=0;
+    glow.finish();
+    sparks.finish();
   }
 
-  function spray(r,wagon,rail,side,perWheel,power){
+  function spray(r,wagon,rail,side,perWheel,power,history=0,lightOnly=false){
+    if(!lightOnly){
+      flashUntil=clock+.105;flashSide=side;flashPower=power;
+    }
     const axialScale=Math.cos(rail.pitch),laneBit=1<<r.lane;
     railRotation.setFromEuler(railEuler.set(rail.pitch,rail.yaw,rail.bank,'YXZ'));
+    rear.set(0,0,1).applyQuaternion(railRotation);
     for(let axle=-1;axle<=1;axle+=2){
       const z=axle*wagonWheel.axle;
       if(!(rails[Math.floor(r.s-z*axialScale)-railStart]&laneBit))continue;
@@ -69,19 +64,32 @@ export function rideWheelSparks(root,R){
         // is at local y=0, with a small lift to clear the rail crown.
         // A tipped wheel bears on the outer shoulder of the rail head.
         contact.set(wheel*(side?R.contact:wagonWheel.side),.012,z).applyMatrix4(wagon);
+        steel.set(wheel*wagonWheel.side,.013,z).applyQuaternion(railRotation).add(rail);
+        const front=Math.floor(r.s-(z-.38)*axialScale)-railStart;
+        const back=Math.floor(r.s-(z+1.43)*axialScale)-railStart;
+        const continuous=rails[front]&rails[back]&laneBit;
+        glow.patch(steel.x,steel.y,steel.z,wheel,power,railRotation,wagon,z,continuous);
+        if(lightOnly)continue;
         for(let i=0;i<perWheel&&live<capacity;i++){
-          const p=pool[live++],small=i%4===3;
+          const p=pool[live++];
           const a=rand(),b=rand(),c=rand();
-          velocity.set(wheel*(.8+a*3.3)*power,
-            (1.65+b*3.3)*power,(2.4+c*4.7)*power)
+          velocity.set(wheel*(1.4+9.6*a*a)*power,
+            (1.9+8.8*b*b)*power,(4.3+c*12.4)*power)
             .applyQuaternion(railRotation);
-          p.x=contact.x;p.y=contact.y;p.z=contact.z;
+          // Only bridge consecutive loaded frames on the same rail.
+          const age=i===0?0:rand()*(history||.015);
+          const distance=history?age*r.speed:0;
+          const station=Math.floor(r.s-(z+distance)*axialScale);
+          if(!(rails[station-railStart]&laneBit)){live--;continue}
+          p.x=contact.x+rear.x*distance;
+          p.y=contact.y+rear.y*distance;
+          p.z=contact.z+rear.z*distance;
           p.vx=velocity.x;p.vy=velocity.y;p.vz=velocity.z;
-          p.birth=clock;
-          p.life=small?.15+c*.16:.08+b*.105;
-          p.width=(small?.009+a*.007:.012+a*.012)*power;
-          p.length=(small?.038+c*.068:.14+c*.28)*power;
-          p.heat=i%hot.length;p.ember=small;
+          p.birth=clock-age;
+          p.life=.066+.128*rand();
+          p.radius=(.021+.028*rand()**2)*(.87+.13*power);
+          p.heat=.66+.34*rand();
+          p.tail=rand()<.44?.18+.26*rand():0;
         }
       }
     }
@@ -95,20 +103,10 @@ export function rideWheelSparks(root,R){
         pool[live]=p;
         continue;
       }
-      const fade=1-u*u,width=p.width*fade,length=p.length*fade;
-      dir.set(p.vx,p.vy-gravity*age,p.vz).normalize();
-      streak.position.set(p.x+p.vx*age,p.y+(p.vy-.5*gravity*age)*age,p.z+p.vz*age)
-        .addScaledVector(dir,.5*length);
-      streak.quaternion.setFromUnitVectors(axis,dir);
-      streak.scale.set(width,width,length);
-      streak.updateMatrix();
-      mesh.setMatrixAt(i,streak.matrix);
-      color.copy(p.ember?ember:hot[p.heat]).lerp(cool,u*u).multiplyScalar(fade);
-      mesh.setColorAt(i++,color);
+      sparks.add(p.x,p.y,p.z,p.vx,p.vy,p.vz,age,p.life,p.radius,p.heat,p.tail,gravity);
+      i++;
     }
-    mesh.count=live;
-    mesh.visible=live>0;
-    if(live)mesh.instanceMatrix.needsUpdate=mesh.instanceColor.needsUpdate=true;
+    sparks.finish();
   }
 
   function update(r,wagon,rail,roll,slam){
@@ -116,13 +114,18 @@ export function rideWheelSparks(root,R){
     const retry=r.phase!=='fault'&&(phase==='fault'||r.faults!==faults);
     if(run!==r||r.elapsed<clock||retry)reset();
     if(r===run&&r.elapsed===clock)return;
+    const dt=Math.min(.05,r.elapsed-clock);
     run=r;clock=r.elapsed;faults=r.faults;phase=r.phase;
     const arriving=r.board&&!r.faults&&!boarded&&r.elapsed>=r.board.contact;
     const landing=phase==='run'&&r.land>lastLand;
     const grounded=!r.air&&(phase==='run'||phase==='board');
     const loaded=-Math.sign(roll),tip=Math.abs(roll);
+    const previous=grinding;
+    grinding=0;
+    let emitted=false;
     if(grounded&&(arriving||landing)){
-      spray(r,wagon,rail,tip>=.055?loaded:0,landing?12:10,landing?1.1:1);
+      emitted=true;
+      spray(r,wagon,rail,tip>=.055?loaded:0,landing?128:94,landing?1.1:1);
       scrapeAt=clock+.13;
       if(arriving)boarded=true;
     }
@@ -139,26 +142,30 @@ export function rideWheelSparks(root,R){
         const side=tip>.017?loaded:bank||lean||steer;
         if(side){
           const power=(wobble||reverse||recovery)?.89:.72;
-          spray(r,wagon,rail,side,5,power);
+          spray(r,wagon,rail,side,78,power);
+          emitted=true;
           scrapeAt=clock+.09;
         }
-      }else if(clock>=scrapeAt&&tip>.2){
+      }else if(!emitted&&tip>.2){
         // Two loaded wheels carry the whole car. Grind for as long as they do.
-        spray(r,wagon,rail,loaded,2,.5+.5*Math.min(1,tip/.5));
-        scrapeAt=clock+.042;
+        const load=Math.min(1,tip/.5);
+        const grains=Math.round((890+1020*load)*dt);
+        spray(r,wagon,rail,loaded,grains,.69+.37*load,previous===loaded?dt:0);
+        emitted=true;
       }
+      if(tip>.2)grinding=loaded;
       leanSide=lean;bankSide=bank;wobbleSide=wobble;
     }
+    if(grounded&&!emitted&&clock<flashUntil&&(!flashSide||flashSide===loaded)){
+      const power=flashPower*(flashUntil-clock)/.105;
+      spray(r,wagon,rail,tip>.055?loaded:flashSide,0,power,0,true);
+    }
+    glow.finish();
     steer=r.steer;
     lastLand=r.land;
     if(live)draw();
   }
 
-  function dispose(){
-    mesh.removeFromParent();
-    mesh.dispose();
-    mesh.material.dispose();
-    mesh.geometry.dispose();
-  }
+  function dispose(){glow.dispose();sparks.dispose()}
   return {update,reset,dispose};
 }

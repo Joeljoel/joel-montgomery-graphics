@@ -2,7 +2,7 @@
 // the straight exit, above the local bed and out from each centreline.
 import * as T from './vendor/three.module.min.js';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
-import {finishShader} from './park-finishes.js?v=0.1630.0-dev';
+import {finishShader} from './park-finishes.js?v=0.1731.0-dev';
 
 const seal=[0x142f41,0,.78],saddle=[0x305673,0,.62],rim=[0x63849a,0,.48],
   ivory=[0xfff1cc,0,.34],brass=[0xe9ab45,.76,.32],steel=[0xc1dce2,.82,.29];

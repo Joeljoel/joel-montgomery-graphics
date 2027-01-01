@@ -4,7 +4,7 @@ import * as T from './vendor/three.module.min.js';
 // leaves on top, so close to the walk it reads as stacked green stones. Same five lobes, same loose leaves and same
 // distant landing surface; each lobe is now a shaded core under overlapping, arched leaves that hang to the turf.
 // Built once at install and merged into the existing planting cell.
-const CLUMP=[[98.153,-128.836],[100.312,-128.776]];
+const CLUMP=[[98.153,-128.836],[100.312,-128.776],[112,-44.5],[109,-46]];
 export const clumpShrub=it=>it.key==='Bush'&&it.src!=='hedge'&&CLUMP.some(([x,z])=>Math.hypot(it.x-x,it.z-z)<.1);
 
 const LOBES=5,LOBE=96,mix=T.MathUtils.lerp,clamp=T.MathUtils.clamp;

@@ -1,7 +1,8 @@
 // Canyon Passage, picture cut. All marks are seconds after the completion
 // board clears. The stage lives at the original Summit pad, +Z to the shop.
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,ball,rod,bake,patrol} from './models.js?v=0.1630.0-dev';
+import {group,part,box,ball,rod,bake,patrol} from './models.js?v=0.1731.0-dev';
+import {registerWaveSouvenirStock} from './wave-souvenir-occlusion.js?v=0.1731.0-dev';
 import {createCanyonCowboyProps} from './canyon-cowboy-props.js';
 
 const PI=Math.PI, V=T.Vector3, lerp=T.MathUtils.lerp;
@@ -106,11 +107,11 @@ function souvenirStand(live,d){
       const X=x+j*.87,style=styles[1+j*s];
       const cloth=kit.bandana(style);
       cloth.position.set(X,1.33,.16);cloth.scale.setScalar(.75);
-      stand.add(cloth);stock.push(cloth);
+      stand.add(cloth);registerWaveSouvenirStock(stand,cloth);stock.push(cloth);
       board(gold,X,1.98,.49,.047,.42,.047);
       const toy=kit.display(styles[1-j*s]);
       toy.position.set(X,.62,.45);toy.scale.setScalar(1.33);
-      toy.rotation.y=s*1.24;stand.add(toy);
+      toy.rotation.y=s*1.24;stand.add(toy);registerWaveSouvenirStock(stand,toy);
       board(gold,X,.537,.746,.24,.08,.025);
     }
     const door=group(stand,s*1.945,0,.18);
@@ -142,7 +143,7 @@ function souvenirStand(live,d){
     }
     const sample=kit.hat(styles[s+1]);
     sample.scale.setScalar(.93);sample.position.set(s*4.48,3.91,-.13);
-    sample.rotation.z=-s*.24;stand.add(sample);
+    sample.rotation.z=-s*.24;stand.add(sample);registerWaveSouvenirStock(stand,sample);
   }
   board(cream,0,2.94,.73,4.39,.095,.26);
   board(walnut,0,3.58,.28,7.52,1.32,.38);
@@ -244,7 +245,7 @@ const scanAt=u=>-.46*ease(u,SCAN,4.25)+1.12*ease(u,4.54,4.89)-.65*ease(u,5.13,5.
 
 // Override the solved joints just before playerArt copies them to Joelbot.glb.
 // Blend back into that frame's live pose, including yaw, idle and eye state.
-function hero(rig,stage,{u,t,back}){
+function hero(rig,stage,{u,t,back,shot}){
   const {root,pivot,body,head,limbs,eyes}=rig;
   const turn=(o,x,y,z,order=o.rotation.order)=>{
     const q=back&&o.quaternion.clone();
@@ -283,11 +284,18 @@ function hero(rig,stage,{u,t,back}){
   set(pivot.position,-.055*plant,.65-lower,0);turn(pivot,0,0,0);
   set(body.position,.022*crouch,idleHeight(u),.084*crouch);
   turn(body,lean*.48-.18*plant+.55*crouch,.09*scan+.21*draw+.22*plant,-.08*draw-.11*plant);
-  turn(head,.28*crouch+.25*look+.18*impact+.08*narrow+.165*plant+.018*Math.sin(u*4),
-    scan-.51*look-.18*cock+.32*Math.sin(beat*8)*pulse(beat,9.36,10.62,12.95)-.19*stance-lerp(.22,.1,ease(u,18.84,19.2))*plant,
-    -.19*cock+.16*look-.24*pulse(u,3.18,3.46,3.87)-.07*scan+.092*kick);
   set(head.position,0,.739-.048*impact+.005*Math.sin(4*u),0);
-  for(const eye of eyes)set(eye.scale,1+.45*narrow+.27*cock,Math.max(.12,1-.48*narrow-.91*blink+.32*cock),1);
+  if(shot==='listen'){
+    // The doors are on stage +Z. Cancel the chest sway under the helmet.
+    head.quaternion.copy(body.quaternion).invert();
+    const open=1-.70*ease(u,7.38,8.17);
+    for(const eye of eyes)set(eye.scale,1,open,1);
+  }else{
+    turn(head,.28*crouch+.25*look+.18*impact+.08*narrow+.165*plant+.018*Math.sin(u*4),
+      scan-.51*look-.18*cock+.32*Math.sin(beat*8)*pulse(beat,9.36,10.62,12.95)-.19*stance-lerp(.22,.1,ease(u,18.84,19.2))*plant,
+      -.19*cock+.16*look-.24*pulse(u,3.18,3.46,3.87)-.07*scan+.092*kick);
+    for(const eye of eyes)set(eye.scale,1+.45*narrow+.27*cock,Math.max(.12,1-.48*narrow-.91*blink+.32*cock),1);
+  }
   for(const {side:s,arm,elbow,leg,knee,ankle} of limbs){
     // Open the last step laterally so both treads read across the cut.
     const right=s<0,spread=.056+.067*stance+(.102+s*.055)*plant;

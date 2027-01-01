@@ -1,8 +1,9 @@
 // Palm River dispatch. All measurements in station coordinates except
 // the wet extension, which shares the live flume's world-space material.
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,bake} from './models.js?v=0.1630.0-dev';
-import {parkAsset} from './park-assets.js?v=0.1630.0-dev';
+import {group,part,box,bake} from './models.js?v=0.1731.0-dev';
+import {parkAsset} from './park-assets.js?v=0.1731.0-dev';
+import {finishShader} from './park-finishes.js?v=0.1731.0-dev';
 
 const steel=0x99bdd1,navy=0x174078,cream=0xfff7df,gold=0xffbe19;
 const mix=T.MathUtils.lerp, ease=x=>x*x*(3-2*x);
@@ -104,41 +105,65 @@ export function launchShoe(root,tray,course,O,film,first){
   return ()=>{body.visible=pool.visible=false};
 }
 
-// Flatten the kit's paint slots once. Four instanced draws drive all
+// Metalness and roughness for the named Blender slots.
+const shutterMR={
+  'Ivory enamel':[0,.4],
+  'Powder • midnight':[0,.58],
+  Galvanized:[.7,.39],
+  'Pool blue':[0,.46],
+  Amber:[0,.44],
+  Rubber:[0,.84]
+};
+function shutterFinish(values){
+  return new T.Uint8BufferAttribute(values.map(v=>Math.round(v*255)),2,true);
+}
+
+// Flatten the kit's finish slots once. Four instanced draws drive all
 // three lanes, including the linked safety slats and double-sided shoes.
 function component(node){
-  const pos=[],nor=[],col=[];
+  const pos=[],nor=[],col=[],mr=[];
   node.traverse(m=>{
     if(!m.isMesh)return;
     const g=m.geometry.index?m.geometry.toNonIndexed():m.geometry.clone();
     g.applyMatrix4(m.matrixWorld);const {position,normal}=g.attributes;
     pos.push(...position.array);nor.push(...normal.array);
-    for(let i=0;i<position.count;i++)m.material.color.toArray(col,col.length);
+    const mat=m.material,pair=shutterMR[mat.name]??[mat.metalness,mat.roughness];
+    for(let i=0;i<position.count;i++){
+      mat.color.toArray(col,col.length);mr.push(...pair);
+    }
     g.dispose();
   });
   if(!pos.length)throw Error('Empty shutter part');
   const geo=new T.BufferGeometry();
   for(const [name,a] of [['position',pos],['normal',nor],['color',col]])geo.setAttribute(name,new T.Float32BufferAttribute(a,3));
+  geo.setAttribute('parkMR',shutterFinish(mr));
   return geo;
 }
-export function palmShutters(live,d,label){
+export function palmShutters(live,d,label,finishAsset){
   const trays=d.staff.trays,xs=trays.map(b=>b.x-d.origin),z=d.palm.gate.z-d.palm.gate.d/2-.12;
   const frame=group(live,0,trays[0].h,z);frame.name='Palm dispatch';
-  const finish=new T.MeshPhongMaterial({vertexColors:true,shininess:32,specular:0x363a3f});
+  const finish=new T.MeshStandardMaterial({
+    vertexColors:true,envMap:finishAsset?.existingProbe?.()??null,envMapIntensity:.7
+  });
+  finish.onBeforeCompile=finishShader;
+  finish.customProgramCacheKey=()=>'park-mr-1';
   const parts={},mx=new T.Matrix4();
-  function batch(key,n,c,w,h,depth){
-    const geo=new T.BoxGeometry(w,h,depth),rgb=[];
-    for(let i=0;i<geo.attributes.position.count;i++)rgb.push(...new T.Color(c).toArray());
+  function batch(key,n,c,w,h,depth,slot){
+    const geo=new T.BoxGeometry(w,h,depth),rgb=[],mr=[];
+    for(let i=0;i<geo.attributes.position.count;i++){
+      rgb.push(...new T.Color(c).toArray());mr.push(...shutterMR[slot]);
+    }
     geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
+    geo.setAttribute('parkMR',shutterFinish(mr));
     if(key==='Guide')geo.translate(0,1.82,0);
     if(key==='Hood')geo.translate(0,3.39,0);
     const m=parts[key]=new T.InstancedMesh(geo,finish,n);
     m.name='Palm '+key;m.receiveShadow=m.castShadow=true;frame.add(m);
   }
-  batch('Guide',4,navy,.21,3.64,.29);
-  batch('Hood',3,navy,3.81,.68,.42);
-  batch('Vane',24,0x2285a3,3.8,.24,.09);
-  batch('Latch',3,gold,3.81,.31,.15);
+  batch('Guide',4,navy,.21,3.64,.29,'Powder • midnight');
+  batch('Hood',3,navy,3.81,.68,.42,'Powder • midnight');
+  batch('Vane',24,0x2285a3,3.8,.24,.09,'Pool blue');
+  batch('Latch',3,gold,3.81,.31,.15,'Amber');
   parkAsset('PalmShutter',kit=>{
     kit.updateMatrixWorld(true);
     const next=Object.entries(parts).map(([key,m])=>[m,component(kit.getObjectByName(key))]);

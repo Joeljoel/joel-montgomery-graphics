@@ -1,7 +1,7 @@
 // Filter Works. Formed parts share the hall compressor shader and reflection
 // cards. Linear base colour and two normalized finish channels per vertex.
 import * as T from './vendor/three.module.min.js';
-import {finishShader} from './park-finishes.js?v=0.1630.0-dev';
+import {finishShader} from './park-finishes.js?v=0.1731.0-dev';
 
 const coat=(hex,metal,rough)=>[new T.Color(hex),Math.round(metal*255),Math.round(rough*255)];
 const lagoon=coat(0x208aa0,0,.42),petrol=coat(0x14566a,0,.48),navy=coat(0x19344d,0,.53),

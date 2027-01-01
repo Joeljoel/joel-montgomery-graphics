@@ -54,7 +54,7 @@ export function* pierShelters(parent,deck,finishShader,probe){
       [h-1.02,.126,enamel],[h-.98,.1,rim],[h-.52,.1,wood],
       [h-.47,.157,bronze],[h-.35,.177,enamel],[h-.31,.177,rim],[h-.29,.107,enamel]
     ];
-    const row=([y,r])=>turn(8,t=>[x+r*Math.cos(t),y,z+r*Math.sin(t)]);
+    const row=([y,r])=>turn(16,t=>[x+r*Math.cos(t),y,z+r*Math.sin(t)]);
     for(let i=1;i<rings.length;i++)skin([row(rings[i-1]),row(rings[i])],rings[i][2],[1,0,0],true);
   }
 

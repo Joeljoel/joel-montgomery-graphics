@@ -1,253 +1,277 @@
 import * as T from './vendor/three.module.min.js';
 const {sin,cos,PI,max,min}=Math;
-const V=(...v)=>new T.Vector3(...v);
+const V=(...v)=>new T.Vector3(...v),Q=()=>new T.Quaternion();
+const down=V(0,-1,0),up=V(0,1,0);
+// Wagon coordinates in metres. Shared tangents keep the hip moving through
+// steps while a repeated boot position gives a dead stop at footfall.
+function path(t,keys,exit){
+  let i=1;
+  while(i<keys.length-1&&t>keys[i][0])i++;
+  const a=keys[i-1],b=keys[i],dt=b[0]-a[0];
+  const u=globalThis.CanyonCrash.clamp((t-a[0])/dt);
+  return a.slice(1).map((x,k)=>{
+    const j=k+1;
+    function slope(n){
+      if(!n)return 0;
+      if(n===keys.length-1)return exit?exit[k]:0;
+      const speed=h=>(keys[h][j]-keys[h-1][j])/(keys[h][0]-keys[h-1][0]);
+      const l=speed(n),r=speed(n+1);
+      return l*r>0?2*l*r/(l+r):0;
+    }
+    return x+(b[j]-x)*u*u*(3-2*u)+dt*u*(1-u)*((1-u)*slope(i-1)-u*slope(i));
+  });
+}
+function escape(b){
+  const {poseTime:t,actor:a}=b,{ease,mix}=globalThis.CanyonCrash;
+  const E=(l,r)=>ease(l,r,t);
+  const load=E(13.505,13.673)*(1-E(13.699,13.77)),open=E(13.709,13.82);
+  const eyes=[a.eyes[0]+.14*load+.29*open,a.eyes[1]-.53*load+.24*open];
+  if(a.leap){
+    // Same surveyed launch frame and inherited train velocity. Leave
+    // from the rim with a lower arc and a stronger kick toward the lens.
+    const s=a.leap,feet=a.feet.clone().add(V(0,1.262-.46-2*s+1.5*s*s,1.061-.212+1.8*s)
+      .applyAxisAngle(up,b.track.yaw));
+    return {...a,feet,eyes,crouch:0,x:0,y:1.705,z:1.061,heading:0};
+  }
+  // x, hip height, z, heading. Drive from the floor to a two-hand
+  // catch, push the chest past the bar, then settle over the boots.
+  const [x,y,z,heading]=path(t,[
+    [12.22,0,.846,.083,PI],[12.4,-.012,.836,.083,3.09],
+    [12.51,.03,.815,.052,2.88],[12.73,.121,.819,-.029,1.58],
+    [12.84,.083,.843,-.011,.91],[12.97,-.004,.789,.037,.17],
+    [13.068,-.041,.852,.196,.06],[13.157,.007,.831,.331,-.09],
+    [13.231,.036,.854,.436,-.025],[13.282,-.014,.797,.444,0],
+    [13.326,-.012,.889,.466,0],[13.38,-.002,1.115,.485,0],
+    [13.464,.016,1.466,.536,0],[13.54,.047,1.659,.79,0],
+    [13.59,.016,1.65,.863,0],[13.688,-.038,1.571,.932,0],
+    [13.735,-.017,1.6,.942,0],[13.77,0,1.705,1.061,0]
+  ],[.43,6.15,5.25,0]);
+  const brace=E(13.014,13.258)*(1-E(13.464,13.64));
+  const lift=E(13.485,13.553)*(1-E(13.56,13.68));
+  const chest=mix(a.chest,-.096+.795*E(13.285,13.45),
+    E(12.917,13.247)*(1-E(13.464,13.64)))-.183*lift+.095*load;
+  const twist=mix(a.twist,-.037+.045*E(13.296,13.426),brace);
+  const nod=mix(a.nod,-chest+.15-.33*E(13.425,13.56),brace)+.07*load;
+  const roll=.09*sin((t-12.71)*15)*E(12.63,12.84)*(1-E(13.19,13.28));
+  const feet=V(x,y-.443,z).applyEuler(new T.Euler(b.body.pitch,b.body.yaw,b.body.bank,'YXZ')).add(b.body);
+  return {...a,feet,eyes,heading,x,y,z,yaw:b.body.yaw+heading,chest,nod,twist,roll,crouch:0};
+}
 
-// The rig solve runs before bindPlayer copies to the GLB. Only placement
-// and the last two-bone correction need the actual skin after that copy.
+// Solve onto a fixed ankle, with an outward knee pole. Heel offset and
+// sole thickness come from bindPlayer. Both links stay at 153 mm.
+function plantBoot(limb,a,t){
+  const {leg,knee,ankle,side:v}=limb,left=v>0;
+  const {ease}=globalThis.CanyonCrash;
+  const k=1-ease(left?13.77:13.794,left?13.918:13.991,t);
+  const tuck=left?1.31-.68*ease(14.07,14.49,t):.19+.87*ease(13.94,14.25,t);
+  leg.rotation.set(-tuck,0,v*.09);
+  knee.rotation.set(1.85+.43*tuck,0,0);
+  ankle.rotation.set(-.42,v*.045,0);
+  if(!k)return;
+  const floor=.425+.1734,lip=1.262+.1734;
+  const [x,y,z,yaw]=path(t,left?[
+    [12.22,-.131,floor,.083,PI],[12.412,-.131,floor,.083,PI],
+    [12.55,-.086,.693,-.097,2.56],[12.73,.121,floor,-.164,1.58],
+    [12.971,.121,floor,-.164,.27],[13.068,.183,.725,.142,.044],
+    [13.157,.143,floor,.414,.044],[13.282,.143,floor,.414,.044],
+    [13.36,.149,.893,.517,.08],[13.46,.152,1.318,.571,.07],
+    [13.505,.164,1.463,.664,.05],[13.558,.16,lip,.973,.05],
+    [13.704,.16,lip,.973,.05],[13.77,.165,1.573,1.208,.05]
+  ]:[
+    [12.22,.131,floor,.094,PI],[12.413,.131,floor,.094,PI],
+    [12.73,.131,floor,.094,1.58],[12.85,.012,.698,.225,.79],
+    [12.97,-.143,floor,.207,-.044],[13.149,-.143,floor,.207,-.044],
+    [13.218,-.165,.695,.392,-.06],[13.28,-.144,floor,.531,-.06],
+    [13.318,-.144,floor,.531,-.06],[13.357,-.141,.747,.51,-.06],
+    [13.404,-.136,.952,.476,-.063],[13.46,-.131,1.198,.474,-.07],
+    [13.53,-.128,1.453,.636,-.07],[13.603,-.133,lip,.957,-.07],
+    [13.77,-.133,lip,.957,-.07]
+  ]);
+  const d=V(x-a.x,y-a.y,z-a.z).applyAxisAngle(up,-a.heading);
+  d.x-=v*.118;
+  const length=d.length(),aim=d.normalize(),pole=V(v*.42,0,1);
+  pole.addScaledVector(aim,-pole.dot(aim)).normalize();
+  const angle=Math.acos(min(1,length/.306));
+  const swing=Q().setFromUnitVectors(down,aim);
+  const axis=aim.clone().cross(pole).normalize();
+  const upper=Q().setFromAxisAngle(axis,angle).multiply(swing);
+  const lower=Q().setFromAxisAngle(axis,-angle).multiply(swing);
+  leg.quaternion.slerp(upper,k);
+  knee.quaternion.slerp(upper.clone().invert().multiply(lower),k);
+  ankle.quaternion.slerp(lower.invert().multiply(Q().setFromAxisAngle(up,yaw-a.heading)),k);
+}
+
 export function direct(rig,b){
-  const {actor:a,acting:t,after}=b,{pivot,body,head,eyes,limbs}=rig;
+  const {poseTime:t,after}=b,{pivot,body,head,eyes,limbs}=rig;
+  if(b.shot.name==='escape')b.escape=escape(b);
+  const a=b.escape||b.actor;
   const {mix,ease}=globalThis.CanyonCrash,k=1-a.release;
   function turn(o,x,y,z){
-    const goal=new T.Quaternion().setFromEuler(new T.Euler(x,y,z,'YXZ'));
+    const goal=Q().setFromEuler(new T.Euler(x,y,z,'YXZ'));
     o.quaternion.slerp(goal,k);
   }
   pivot.position.lerp(V(0,.65-.26*a.prone-a.crouch,.14*a.prone),k);
   pivot.scale.lerp(V(1,1,1),k);
   turn(pivot,PI/2*a.prone,0,0);
   body.position.lerp(V(0,-.215,0),k);
-  turn(body,a.chest*(1-a.prone),0,a.roll);
+  turn(body,a.chest*(1-a.prone),a.twist,a.roll);
   head.position.y=mix(head.position.y,.739,k);
-  turn(head,a.nod,a.look,.09*a.wind+.1*a.panic*sin(t*19)-.19*a.roll);
+  turn(head,a.nod,a.look,-.35*a.roll);
   for(const eye of eyes)eye.scale.lerp(V(...a.eyes,1),k);
-  for(const {arm,elbow,leg,knee,ankle,side:v} of limbs){
-    const lead=v*sin((t-11.03)*19),f=a.fight;
-    let reach=-1.07-.58*f+.34*a.wind-.66*a.fling,spread=.73-.61*f;
-    let bend=-.52-.61*f;
-    const slack=ease(2.48,3.29,t)*(1-ease(5.27,5.71,t));
-    reach+=slack*.81;spread-=slack*.42;
-    reach=mix(reach,-1.93+.61*lead,a.panic);
-    spread+=a.panic*(.66+.4*lead);
-    reach=mix(reach,-2.02+.16*v,a.launch);
-    spread=mix(spread,.54,a.launch);bend=mix(bend,-.26,a.launch);
-    if(after){
-      reach=-.13-1.34*a.prone-.72*(1-a.stand);
-      spread=.33+.45*a.prone;bend=-.19-.76*a.prone;
+  const E=(l,r)=>ease(l,r,t),pulse=(l,r,s,u)=>E(l,r)*(1-E(s,u));
+  for(const limb of limbs){
+    const {arm,elbow,leg,knee,ankle,side:v}=limb;
+    // Stock procedural proportions. bindPlayer maps these to unit GLB scale.
+    arm.scale.set(.8,1.2,.82);
+    turn(arm,after?-.13-1.34*a.prone-.72*(1-a.stand):-1,0,v*.44);
+    turn(elbow,-.62,0,0);
+    leg.position.lerp(V(v*.118,-.207,0),k);
+    if(b.escape){
+      knee.position.y=ankle.position.y=-.153;
+      plantBoot(limb,a,t);
+      continue;
     }
-    turn(arm,reach,0,v*spread);turn(elbow,bend,0,0);
-    arm.scale.lerp(V(.8,1.2+.42*f+.38*a.launch,.82),k);
-    arm.position.lerp(V(v*.308,.237,0),k);
-    const step=.056*a.brace+.064*a.wind+.048*a.hauling;
-    leg.position.lerp(V(v*(.118+step),-.207,v*step),k);
-    const tuck=a.launch*(v>0?1.13:.37),flex=Math.acos(max(0,1-a.crouch/.306));
-    const run=v*a.stride;
-    turn(leg,-flex-tuck-.47*a.prone+.54*run-a.chest*a.hands*.82,0,v*step);
-    turn(knee,2*flex+tuck*1.51+.15*a.prone+.68*max(0,-run),0,0);
-    turn(ankle,-flex-.57*a.launch,v*.09,0);
+    // Pivot on the right boot. Land left, load right, drive off
+    // the right toes. The trailing knee folds later in flight.
+    const front=v>0;
+    const pivot=pulse(12.39,12.738,12.77,12.993);
+    const slide=front?E(12.993,13.235):E(13.214,13.48);
+    const foot=front?mix(-.172,.125,slide):mix(-.056,.204,slide);
+    const travel=E(12.87,13.018)*(1-(front?E(13.602,13.77):E(13.738,13.77)));
+    const step=front?.69*pivot+pulse(12.993,13.098,13.11,13.235)+.77*E(13.592,13.77):
+      pulse(13.214,13.342,13.353,13.48);
+    const base=.443-a.crouch-.1734;
+    // Fixed soles, alternating planted boot on the two recovery steps.
+    const anchor=-.197+v*.036;
+    const back=(a.z-anchor)*pulse(5.44,5.87,10.4,10.59);
+    const plant=(a.z-.14)*pulse(3.09,3.28,3.54,3.79);
+    const drive=back+plant+mix(-v*.085*pivot,foot-a.z,travel);
+    const h=max(.105,base-.086*step);
+    const fold=after?Math.acos(max(0,1-a.crouch/.306)):Math.acos(min(1,Math.hypot(h,drive)/.306));
+    const angle=Math.atan2(drive,h);
+    const kick=after?0:front?E(13.726,13.896):E(13.77,13.975),lead=v>0;
+    const tuck=lead?1.31-.68*E(14.07,14.49):.19+.87*E(13.94,14.25);
+    turn(leg,mix(-fold-angle-.47*a.prone,-tuck,kick),0,v*.045*k);
+    turn(knee,mix(2*fold+.15*a.prone,1.85+.43*tuck,kick),0,0);
+    turn(ankle,mix(angle-fold,-.42,kick),v*.045,0);
   }
 }
 
-// Solve in shoulder-parent space. Both authored joints have a -Y rest
-// axis. The elbow rotates in its own sagittal plane. Account for the
-// existing telescopic upper arm scale, including the fallback chassis.
-export function reach(arm,elbow,wrist,target,v,weight){
-  const local=arm.parent.worldToLocal(target.clone()).sub(arm.position);
-  const distance=local.length(),upper=-elbow.position.y;
-  const lower=wrist?-wrist.position.y:.143;
+// Ball joint + fixed two-link elbow. Keep the closed fist in line with
+// the forearm. A target outside the arc stops at the reach limit.
+function bend(arm,elbow,wrist,target,pole,weight,v,curl,tip=.126){
+  const space=arm.parent;
+  const aim=space.worldToLocal(target.clone()).sub(arm.position);
+  const d=aim.length();
+  aim.normalize();
+  const upper=-elbow.position.y,lower=wrist? -wrist.position.y+tip:.143;
+  const span=min(upper+lower-.001,max(lower-upper+.018,d));
+  const projection=(upper*upper-lower*lower+span*span)/(2*span);
+  const across=Math.sqrt(max(0,upper*upper-projection*projection));
+  pole.addScaledVector(aim,-pole.dot(aim)).normalize();
+  const hinge=aim.clone().multiplyScalar(projection).addScaledVector(pole,across);
+  const next=aim.multiplyScalar(span).sub(hinge).normalize();
+  const shoulder=Q().setFromUnitVectors(down,hinge.normalize());
+  const lowerQ=Q().setFromUnitVectors(down,next);
+  arm.quaternion.slerp(shoulder,weight);
+  elbow.quaternion.slerp(shoulder.clone().invert().multiply(lowerQ),weight);
   if(wrist){
-    // Stretch the two telescoping links alone. The GLB shell cylinders
-    // are authored along local Z. Solve the link multiplier with a fixed
-    // palm length, retaining a bent elbow even at maximum extension.
-    const palm=.126,bend=.44+1.36*globalThis.CanyonCrash.ease(.53,.24,distance);
-    const c=cos(bend),A=upper**2+lower**2+2*upper*lower*c,B=palm*(lower+upper*c);
-    const k=(-B+Math.sqrt(max(0,B*B+A*(distance**2-palm**2))))/A;
-    const link=max(.5,k);
-    const ray=V(0,-upper*link-(lower*link+palm)*c,(lower*link+palm)*sin(bend));
-    const aim=new T.Quaternion().setFromUnitVectors(ray.normalize(),local.normalize());
-    aim.premultiply(new T.Quaternion().setFromAxisAngle(local,-v*.57));
-    arm.quaternion.slerp(aim,weight);
-    arm.scale.lerp(V(1,1,1),weight);
-    elbow.quaternion.slerp(new T.Quaternion().setFromAxisAngle(V(1,0,0),-bend),weight);
-    const extension=1+(link-1)*weight;
-    for(const [joint,child] of [[arm,elbow],[elbow,wrist]]){
-      const shell=joint.children.find(o=>o.userData.name===joint.userData.name+' shell');
-      if(shell){shell.position.y*=extension;shell.scale.z*=extension}
-      child.position.y*=extension;
+    wrist.quaternion.slerp(Q().setFromAxisAngle(up,.32*v),weight);
+    for(const part of ['FingerFront','FingerBack','Thumb']){
+      const finger=wrist.getObjectByName((v>0?'Left':'Right')+part);
+      if(finger)finger.rotation.z=(part==='Thumb'?1:-1)*v*curl;
     }
-    return;
   }
-  const bend=.32+1.54*globalThis.CanyonCrash.ease(.56,.23,distance);
-  const z=lower*sin(bend)*arm.scale.z;
-  const y=Math.sqrt(max(.0001,distance*distance-z*z));
-  const stretch=y/(upper+lower*cos(bend));
-  const aim=new T.Quaternion().setFromUnitVectors(V(0,-y,z).normalize(),local.normalize());
-  // Rotate the elbow out from the chest without disturbing the endpoint.
-  aim.premultiply(new T.Quaternion().setFromAxisAngle(local,-v*.57));
-  arm.quaternion.slerp(aim,weight);
-  elbow.quaternion.slerp(new T.Quaternion().setFromAxisAngle(V(1,0,0),-bend),weight);
-  arm.scale.y+=(stretch-arm.scale.y)*weight;
 }
-// Two separate link rotations keep the elbow ABOVE the rail. A normal
-// wrist-to-shoulder aim takes a shortcut through the raised sideboard.
-// Distances are measured on the posed skin, never in camera coordinates.
-function overRail(w,arm,elbow,wrist,center,bar,v,k,fly){
-  const down=V(0,-1,0),world=w.getWorldQuaternion(new T.Quaternion());
-  const hand=world.clone().multiply(bar);
-  const end=w.localToWorld(center.clone()).addScaledVector(V(0,1,0).applyQuaternion(hand),.174);
-  const shoulder=arm.getWorldPosition(V());
-  const crook=w.worldToLocal(shoulder.clone());
-  const wp=w.worldToLocal(end.clone());
-  // Route the elbow beside the visor, then extend the forearm over
-  // the side. Keep the elbow under the glove on the loaded return.
-  const free=fly?crook.clone().lerp(wp,.48):null;
-  crook.lerp(wp,.43);
-  crook.y=max(1.16,wp.y-.245);
-  crook.z-=v*.104;
-  crook.x=max(-.382,min(.385,crook.x));
-  crook.z=max(-.66,min(.66,crook.z));
-  if(free){
-    free.y-=.08;
-    crook.lerp(free,fly);
-  }
-  const bend=w.localToWorld(crook);
-  function place(joint,child,a,b){
-    const delta=joint.parent.worldToLocal(b.clone()).sub(joint.parent.worldToLocal(a.clone()));
-    const length=delta.length();
-    const q=new T.Quaternion().setFromUnitVectors(down,delta.normalize());
-    joint.quaternion.slerp(q,k);
-    const stretch=1+(length/-child.position.y-1)*k;
-    const shell=joint.children.find(o=>o.userData.name===joint.userData.name+' shell');
-    if(shell){
-      // The mesh includes both bearing caps. Map the complete axial
-      // interval to the new length plus fixed overhangs at either end.
-      const upper=joint===arm,margin=upper?.082:.052;
-      shell.scale.z*=1+(length+child.position.y)*k/(upper?.258:.205);
-      shell.position.y=margin-(upper?.215:.052)*shell.scale.z;
-    }
-    child.position.y*=stretch;
-    joint.updateWorldMatrix(true,false);
-  }
-  arm.scale.lerp(V(1,1,1),k);
-  place(arm,elbow,shoulder,bend);
-  place(elbow,wrist,bend,end);
-  wrist.quaternion.slerp(elbow.getWorldQuaternion(new T.Quaternion()).invert().multiply(hand),k);
-}
-// The procedural backup has no wrist bone. Aim the baked mitten
-// from above the grip, fitting only the upper housing between pivots.
-function mitten(w,arm,elbow,center,k,fly){
-  const socket=arm.getWorldPosition(V());
-  const base=w.worldToLocal(socket.clone());
-  const high=globalThis.CanyonCrash.ease(.36,.68,Math.abs(center.x))*(1-fly);
-  center.y+=high*.114;
-  center.z-=max(0,center.z-.52)*(1-fly);
-  const bend=base.clone().lerp(center,.61);
-  bend.y+=.164*high;
-  bend.x=max(-.41,min(.46,bend.x))*(1-fly)+bend.x*fly;
-  const dir=arm.parent.worldToLocal(w.localToWorld(bend)).sub(arm.position);
-  const length=dir.length(),axis=V(0,-1,0);
-  arm.scale.lerp(V(.82,1,.82),k);
-  arm.quaternion.slerp(new T.Quaternion().setFromUnitVectors(axis,dir.normalize()),k);
-  elbow.position.y+=(-length-elbow.position.y)*k;
-  const sleeve=arm.children.find(o=>o.isMesh);
-  if(sleeve){
-    sleeve.scale.y=1+(length-.123)*k/.32;
-    sleeve.position.y=.115*(1-sleeve.scale.y);
-  }
-  const end=arm.worldToLocal(w.localToWorld(center)).sub(elbow.position);
-  elbow.scale.lerp(V(.91,end.length()/.143,.86),k);
-  elbow.quaternion.slerp(new T.Quaternion().setFromUnitVectors(axis,end.normalize()),k);
-}
-export function positionActor(model,w,rig,b,enemy,firstDraw=0){
-  const {actor:a,lever:l,acting:t,after}=b;
-  model.position.copy(a.feet);model.scale.setScalar(1);
-  if(after||a.launch){
-    model.rotation.set(a.pitch,a.yaw,a.bank,'YXZ');
-  }else{
+
+export function positionActor(model,w,rig,b){
+  const {lever:l,poseTime:t,after}=b,a=b.escape||b.actor;
+  model.position.copy(a.feet);
+  model.scale.setScalar(1);
+  if(after||a.leap)model.rotation.set(a.pitch,a.yaw,a.bank,'YXZ');
+  else{
     model.quaternion.copy(w.quaternion);
     model.rotateY(a.yaw-b.body.yaw);
   }
   model.updateMatrixWorld(true);
   const {ease}=globalThis.CanyonCrash;
-  const grapple=ease(.56,.72,t)*(1-ease(2.26,2.59,t));
-  const plant=after?1-ease(16.11,16.52,t):0;
-  // Match the last rail grip even when several physics ticks precede the draw.
-  const staged=after?0:ease(firstDraw,firstDraw+.047,t);
-  if(after&&!plant)return;
+  const E=(lo,hi)=>ease(lo,hi,t),P=(lo,hi,hold,end)=>E(lo,hi)*(1-E(hold,end));
+  const fight=P(.28,.63,3.87,4.34),brace=P(2.87,3.21,3.34,3.52);
+  const swing=E(3.372,3.52),hook=P(3.23,3.34,3.525,3.82);
+  const run=P(12.46,12.91,13.47,13.706);
   for(const limb of rig.limbs){
     const v=limb.side,name=v>0?'Left':'Right';
     const wrist=model.getObjectByName(name+'Wrist');
     const elbow=wrist?.parent||limb.elbow,arm=elbow.parent;
-    if(plant){
-      reach(arm,elbow,wrist,model.localToWorld(V(v*.403,.106,.2)),v,plant);
+    if(after){
+      const plant=1-ease(16.08,16.61,b.acting);
+      if(plant)bend(arm,elbow,wrist,model.localToWorld(V(v*.385,.095,.18)),V(v,-1,0),plant,v,.04);
       continue;
     }
-    // All targets share one wagon frame. Blending joint angles would
-    // swing the ends through the timber on the path to a legal grip.
-    const center=w.worldToLocal(model.localToWorld(V(v*.306,.74,.24)));
-    center.x=max(-.35,min(.35,center.x));center.z=max(-.57,min(.55,center.z));
-    center.y=1.15+.18*a.fight+.12*a.hook;
-    // Release the two iron grab rails inward as the chassis uncoils.
-    center.x*=ease(.045,.2,t);
-    const bar=new T.Quaternion();
-    if(grapple){
-      const target=w.worldToLocal(enemy.hull.localToWorld(V(-v*.31,.31,.25)));
-      target.z=max(-.7,target.z);
-      target.y=min(1.49,max(1.405,target.y));
-      const free=ease(1.81,2.12,t);
-      if(v>0&&free){
-        // The right glove anchors the hull. Swing the free fist around
-        // the outside of its visor, then follow through across the prow.
-        const swing=ease(2.14,2.26,t);
-        const coil=V(.49,1.38,.24),arc=V(1.13,1.73,-.16);
-        const contact=w.worldToLocal(enemy.hull.localToWorld(V(.395,.405,.215)));
-        coil.lerp(arc,swing).lerp(arc.lerp(contact,swing),swing);
-        if(t>2.26){
-          // Break contact on the impact frame. Do not inherit the
-          // opposing hull's velocity as it flies clear.
-          coil.lerp(V(.73,1.64,-.31),ease(2.26,2.295,t));
-          coil.lerp(V(.55,1.72,-.45),ease(2.27,2.41,t));
-        }
-        target.lerp(coil,free);
-      }else if(t>2.21)target.lerp(V(.27,1.39,.12),ease(2.21,2.27,t));
-      center.lerp(target,grapple);
+    const shoulder=arm.getWorldPosition(V());
+    const jab=v>0?P(1,1.16,1.21,1.43)+P(2.13,2.28,2.37,2.61):P(1.31,1.52,1.61,1.86);
+    const guard=V(-v*.066,.147+.05*jab,.244+.079*jab);
+    const gesture=V(v*.018,-.184,.19);
+    gesture.lerp(V(v*.065,.029,.231),1-E(0,.29));
+    gesture.lerp(guard,fight);
+    if(v>0)gesture.lerp(V(.029,.197,-.16),brace);
+    else gesture.lerp(V(-.01,.181,.223),brace);
+    const stride=-v*cos((t-13.188)*11.7);
+    gesture.lerp(V(v*.032,-.103+.106*stride,.036+.239*stride),run);
+
+    if(v<0)gesture.lerp(V(.104,.008,.16),P(3.28,3.41,3.54,3.7));
+    if(b.escape){
+      // Spread for balance, sweep behind the hips, then drive the near
+      // hand past the visor first. Keep the gloves outside the helmet.
+      const lead=v>0,drive=t-(lead?0:.079);
+      const balance=E(13.45,13.572),wind=E(13.553,13.69);
+      gesture.lerp(V(v*.262,-.098,.043),balance);
+      gesture.lerp(V(v*.183,-.067,-.252),wind);
+      gesture.lerp(V(v*.279,-.045,.064),ease(13.693,13.771,drive));
+      gesture.lerp(V(v*.207,lead?.113:.026,.298),ease(13.74,13.862,drive));
+      gesture.lerp(V(v*.242,.035,.245),E(13.918,14.23));
+    }else{
+      gesture.lerp(V(v*.026,-.127,-.211),P(13.498,13.69,13.716,13.849));
+      gesture.lerp(v>0?V(-.091,.131,.243):V(-.03,-.126,-.193),E(13.699,13.863));
+      gesture.lerp(V(-v*.028,.076,.174),E(v>0?13.89:13.819,14.09));
     }
-    const lift=ease(4.97,5.45,t)*(1-ease(5.45,5.72,t));
-    center.y+=.32*lift;
+    const rotation=model.getWorldQuaternion(Q()).multiply(Q().setFromAxisAngle(up,a.twist));
+    const target=gesture.applyQuaternion(rotation).add(shoulder);
+    if(v>0&&hook){
+      // Horizontal roundhouse. The planted foot and shoulder turn carry
+      // the fist around the outside of the front tread, then across it.
+      const punch=V(-.164,.331,.033).lerp(V(.013,.274,-.285),swing);
+      punch.x+=.182*sin(PI*swing);
+      punch.z-=.092*sin(PI*swing);
+      punch.y+=.014*sin(PI*swing);
+      punch.x+=.16*E(3.52,3.63);
+      target.lerp(shoulder.clone().add(punch.applyQuaternion(w.quaternion)),hook);
+    }
     if(a.hands){
-      const latch=ease(5.4,5.72,t)*(1-ease(10.76,10.89,t));
-      bar.slerp(new T.Quaternion().setFromEuler(new T.Euler(l.angle,0,l.tilt,'ZXY')),latch);
-      const grip=V(0,0,-v*.16).applyQuaternion(bar).add(l.grip);
-      center.lerp(grip,latch);
+      const grip=V(-v*.204,0,0).applyAxisAngle(V(0,0,1),l.tilt).add(l.grip);
+      target.lerp(w.localToWorld(grip),a.hands);
     }
-    const panic=ease(10.76,11.12,t);
-    if(panic){
-      const step=v*a.stride;
-      const side=a.yaw-b.body.yaw;
-      const fling=V(v*(.417+.087*step),0,.185-.23*step).applyAxisAngle(V(0,1,0),side);
-      fling.y=1.49+.181*step+.31*a.launch;
-      fling.z+=.22+.15*ease(11.38,12.1,t);
-      center.lerp(fling,panic);
-      if(a.launch){
-        // Feet and gloves now share the same independent ballistic
-        // frame. Do not drag the wrists along with the wreck's roll.
-        const air=w.worldToLocal(a.feet.clone());
-        center.y+=max(0,air.y-.46);
-        const fling=V(v*(.8-.1*a.launch),1.22+.21*v+.05*sin(t*22),.32+.16*v);
-        center.lerp(w.worldToLocal(model.localToWorld(fling)),a.launch);
-        bar.slerp(w.getWorldQuaternion(new T.Quaternion()).invert()
-          .multiply(model.getWorldQuaternion(new T.Quaternion()))
-          .multiply(new T.Quaternion().setFromEuler(new T.Euler(-.68,0,v*1.67))),a.launch);
+    const pole=V(v*(.4+.54*hook),-.92+.65*hook,-.47);
+    bend(arm,elbow,wrist,target,pole,1,v,.39*fight+.26*a.hands);
+    if(b.escape&&wrist){
+      // Lift the fingertips inside the tub before reaching across the
+      // raised steel strip. One palm follows the other onto the edge.
+      const u=t-(v>0?0:.023),reach=ease(13.015,13.159,u)*(1-ease(13.459,13.575,u));
+      if(reach){
+        const [x,y,z]=path(u,[
+          [13.015,.36,.942,.29],[13.163,.397,1.057,.539],
+          [13.254,.401,1.141,.563],[13.315,.418,1.278,.59],
+          [13.353,.39,1.389,.678],[13.389,.353,1.3805,.804],
+          [13.459,.353,1.3805,.804],[13.534,.471,1.634,.805]
+        ]);
+        // With the wrist pitched down the fingertips sit 118.48 mm
+        // below it at z=.974, over the raised course (.947 to 1.047).
+        const grip=w.localToWorld(V(v*x,y,z));
+        bend(arm,elbow,wrist,grip,V(v,.09,-.64),reach,v,0,0);
+        const palm=w.quaternion.clone().multiply(Q().setFromAxisAngle(V(1,0,0),-1.3));
+        wrist.quaternion.slerp(elbow.getWorldQuaternion(Q()).invert().multiply(palm),reach);
       }
     }
-    if(wrist){
-      // Retain the rail grip through the first draw, then open the hand.
-      wrist.rotation.y+=v*.4*(1-staged);
-      overRail(w,arm,elbow,wrist,center,bar,v,staged,a.launch);
-      const curl=v*(.4*(1-staged)+.47*grapple-.09*a.hands);
-      for(const id of ['FingerFront','FingerBack','Thumb']){
-        const finger=wrist.getObjectByName(name+id);
-        if(finger)finger.rotation.z=(id==='Thumb'?1:-1)*curl;
-      }
-    }else if(staged)mitten(w,arm,elbow,center,staged,a.launch);
   }
 }
 export function opponent(enemy,b,crash){

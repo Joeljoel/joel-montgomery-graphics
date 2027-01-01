@@ -1,4 +1,5 @@
 // Pure costume props, drawn in the avatar view. No aiming, ammunition, projectile or attack API.
+import {createCanyonCowboyProps} from './canyon-cowboy-props.js';
 import * as T from './vendor/three.module.min.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
 import {matchAct} from './match-idle.js?v=0.689.0-dev';
@@ -10,7 +11,6 @@ const colors={
   warm:new T.MeshStandardMaterial({color:0xffa025,roughness:.49,metalness:.12}),
   metal:new T.MeshStandardMaterial({color:0xe6f1f1,roughness:.32,metalness:.41}),
   scarf:new T.MeshStandardMaterial({color:0x7b2545,roughness:.66}),
-  foam:new T.MeshStandardMaterial({color:0xd56aae,roughness:.44}),
 };
 colors.bone=new T.MeshStandardMaterial({color:0xffe6aa,roughness:.45});
 colors.turquoise=new T.MeshStandardMaterial({color:0x1aa4aa,roughness:.35});
@@ -31,18 +31,11 @@ function token(p,m,points,depth=.014){
   return mount(p,new T.ExtrudeGeometry(s,{depth,steps:1,bevelEnabled:true,bevelSegments:1,bevelSize:.012,bevelThickness:.009}),m);
 }
 function toy(p){
-  // Bubble-toy proportion, big emission cap and an orange plastic handle.
-  block(p,colors.warm,.002,-.047,0,.101,.154,.102).rotation.z=-.28;
-  block(p,colors.foam,.065,.041,0,.197,.116,.126);
-  block(p,colors.scarf,.042,.044,-.068,.118,.081,.02);
-  block(p,colors.scarf,.042,.044,.068,.118,.081,.02);
-  const nose=tube(p,colors.warm,.189,.061,0,.061,.072,.048);
-  nose.rotation.z=W*.5;
-  const plug=tube(p,colors.turquoise,.225,.061,0,.043,.019);
-  plug.rotation.z=W*.5;
-  const toyBadge=stars(p,colors.bone,.035);
-  toyBadge.position.set(.057,.041,.071);toyBadge.rotation.z=.37;
-  const back=tube(p,colors.turquoise,.017,.047,0,.038,.123);back.rotation.x=W*.5;
+  // Fit the lagoon miniature inside the existing +X costume prop.
+  // The parent still owns the wrist, pocket, swivel and comic pop.
+  const mini=createCanyonCowboyProps(T).toy('lagoon',true);
+  mini.rotation.y=W/2;mini.scale.setScalar(.54);
+  mini.position.set(.024,-.0205,0);p.add(mini);
 }
 function danceProp(p,short){
   const grip=new T.Group(),steel=new T.Group();p.add(grip,steel);

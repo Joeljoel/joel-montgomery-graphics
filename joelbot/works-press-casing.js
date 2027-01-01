@@ -1,5 +1,6 @@
 import * as T from './vendor/three.module.min.js';
-import {group,part,box,rod,bake} from './models.js?v=0.1630.0-dev';
+import {group,part,box,rod,bake} from './models.js?v=0.1731.0-dev';
+import {finishShader} from './park-finishes.js?v=0.1731.0-dev';
 
 // Constructed casing for the press runway and the dressing on its two lateral
 // crusher heads. View only. Every plate stays on or behind the collision planes:
@@ -121,8 +122,43 @@ export function pressCasing(g,x,z){
   }
 }
 
+// Finish pairs are [metalness, roughness], keyed by the authored source tints.
+const headFinishes={
+  [STEEL]:[.78,.36], [SILVER]:[.88,.27],
+  [INK]:[0,.68], [NAVY]:[0,.49], [FOLD]:[0,.42],
+  [IMPACT]:[0,.44], [AMBER]:[0,.46], [EMBER]:[0,.55],
+};
+const bushingFinishes={
+  [NAVY]:[.52,.43], // dark metal housing
+  [AMBER]:[0,.76],  // dust seal
+};
+
+function bakeCrusher(g,finishes,envMap){
+  let corners=0;
+  const spans=g.children.map(({geometry,material})=>{
+    corners+=geometry.index?.count??geometry.attributes.position.count;
+    const [metal,rough]=finishes[material.color.getHex()]??[0,.5];
+    return [corners,Math.round(metal*255),Math.round(rough*255)];
+  });
+  const mesh=bake(g,corners),geo=mesh.geometry,index=geo.index?.array;
+  const mr=new Uint8Array(geo.attributes.position.count*2);
+  // The rigid bake keeps the corner order and only shares vertices within a part.
+  let i=0;
+  for(const [end,metal,rough] of spans)for(;i<end;i++){
+    const at=2*(index?index[i]:i);
+    mr[at]=metal;
+    mr[at+1]=rough;
+  }
+  geo.setAttribute('parkMR',new T.BufferAttribute(mr,2,true));
+  const material=new T.MeshStandardMaterial({vertexColors:true,envMap:envMap??null,envMapIntensity:.78});
+  material.onBeforeCompile=finishShader;
+  material.customProgramCacheKey=()=>'park-mr-1';
+  mesh.material=material;
+  return mesh;
+}
+
 // Shared by both heads: local x=-3 is the striking plane, +x the actuator.
-export function crusherDressing(live,anchors){
+export function crusherDressing(live,anchors,envMap){
   const g=group(live),flat=(geo,color,x,y,z,axis)=>{
     const m=part(g,geo,color,x,y,z);
     if(axis==='strike')m.rotation.y=-Math.PI/2;
@@ -170,7 +206,7 @@ export function crusherDressing(live,anchors){
     rod(g,STEEL,3.16,y,z,.27,.14).rotation.z=Math.PI/2;
     rod(g,SILVER,4.75,y,z,.15,3.3).rotation.z=Math.PI/2;
   }
-  const pieces=bake(g);
+  const pieces=bakeCrusher(g,headFinishes,envMap);
   const trim=new T.InstancedMesh(pieces.geometry,pieces.material,anchors.length);
   trim.name='Crusher head dressing';trim.receiveShadow=true;
   // One lamp batch for both heads. They always warn together.
@@ -197,11 +233,11 @@ export function crusherDressing(live,anchors){
 
 // Fixed bushings on the tower faces. The retracted head closes over them. The
 // kit towers cast no shadow, so these must not leave loose spots on the floor.
-export function crusherBushings(live,x,z){
+export function crusherBushings(live,x,z,envMap){
   const g=group(live);
   for(const side of [-1,1])for(const y of [15.3,17.72])for(const dz of [-1.28,1.28]){
     rod(g,NAVY,x+side*8.97,y,z+dz,.31,.24).rotation.z=Math.PI/2;
     rod(g,AMBER,x+side*8.84,y,z+dz,.22,.05).rotation.z=Math.PI/2;
   }
-  const mesh=bake(g);mesh.name='Crusher guide bushings';mesh.castShadow=false;
+  const mesh=bakeCrusher(g,bushingFinishes,envMap);mesh.name='Crusher guide bushings';mesh.castShadow=false;
 }

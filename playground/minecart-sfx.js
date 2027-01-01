@@ -1,40 +1,57 @@
 // Canyon cart Foley on the game's effects bus. Simulation owns all cue edges.
-import { createWayside, waysideSamples } from './minecart-wayside.js';
-const assetURL = name => new URL('./minecart-sfx/minecart_' + name + '.wav', import.meta.url);
+import { createWayside, waysideSamples } from './minecart-wayside.js?astra=1';
+const assetURL = name => new URL('./minecart-sfx/' +
+  (name.startsWith('astra_') ? name + '.wav?v=1' : 'minecart_' + name + '.wav'), import.meta.url);
 const preload = [
-  'roll_loop', 'tunnel_loop', 'air_loop', 'joint_a', 'jump_yank', 'ride_land_a',
-  'ride_hit_wood', 'ride_hit_iron', 'switch_clunk', 'fall', 'derail_screech', 'wobble_chatter_loop',
-  'wobble_groan', 'save_slam', 'joint_b', 'joint_c', 'ride_land_b', 'land_a', 'land_b', 'hit_bar',
-  'timber_pass_a', 'timber_pass_b', 'raider_leap', 'raider_land', 'hit_strike',
-  'raider_windup', 'raider_knockoff', 'crash_tumble',
+  'astra_coupler', 'astra_rail_wheels', 'astra_cavern_wind', 'astra_lean_grind',
+  'astra_spring_release', 'astra_rail_landing', 'astra_branch_landing', 'astra_points',
+  'smash_hit_wood', 'smash_hit_iron', 'smash_hit_raider', 'switch_clunk', 'fall', 'derail_screech', 'wobble_chatter_loop',
+  'wobble_groan', 'save_slam', 'hit_bar', 'hit_strike', 'raider_knockoff', 'raider_leap', 'raider_land',
+  'astra_low_beam', 'astra_boarding_lunge', 'astra_rival_cart', 'astra_chassis_punch', 'astra_rival_tumble',
+  'crash_tumble', 'smash_jump', 'smash_land_a',
   ...waysideSamples,
   // Finale only. Last in the queue, so every ride sound still loads first.
-  'finale_grab', 'finale_shove_a', 'finale_shove_b', 'finale_wrestle',
-  'finale_strain_a', 'finale_strain_b', 'finale_strain_c', 'finale_squeal',
-  'finale_sparks', 'finale_snap', 'finale_impact', 'finale_cascade',
-  'finale_dust', 'finale_lever', 'finale_rise'
+  'astra_fight_rail_impact', 'finale_board', 'finale_blow_a', 'finale_blow_b', 'finale_ram', 'astra_station_flyby',
+  'finale_grab', 'finale_shove_b', 'finale_wrestle', 'finale_strain_a', 'finale_strain_b', 'finale_strain_c',
+  'finale_squeal', 'finale_sparks', 'finale_fracture', 'finale_breach', 'finale_lever', 'finale_hook',
+  'astra_visor_focus', 'astra_scramble', 'astra_wall_approach', 'astra_wall_collapse', 'astra_stand_up'
 ];
+// Opus comparison was rendered through the .45 game master. Keep its
+// fight/brake multipliers and the audition's common output trim.
+const shared = 10 ** (-2.8 / 20), fight = 1.2 * shared, brake = 1.1 * shared;
 const clamp = value => Math.max(0, Math.min(1, value));
 const ease = value => { const t = clamp(value); return t * t * (3 - 2 * t); };
 // Web Audio time constants. A step covers about 90% of its travel in 2.3 tau.
 const contactFades = {
+  shoe: { attack: .025, release: .014 },
   roll: { attack: .024, release: .029 },
-  rattle: { attack: .038, release: .052 },
-  flange: { attack: .035, release: .068 },
-  scrape: { attack: .031, release: .057 },
+  grind: { attack: .052, release: .093 },
   wobble: { attack: .048, release: .083 }
 };
 const crossed = (before, after, mark) => before < mark && after >= mark;
-const maxShots = 6;
-const NOISE = '*noise', TRIM = .6;
+const maxShots = 9;
+const TRIM = .6;
 // The render's .34 s impact minus the measured leading trim.
 const crashImpactOffset = .34 - 1487 / 44100;
+// Film second at which this run's cart is abreast of the platform lens. Entry
+// speed moves it a little, so solve the run's own travel once.
+let passRun, passAt;
+function abreast(q, rail, crash) {
+  if (q === passRun) return passAt;
+  passRun = q; passAt = 2.526;
+  if (q.travel) {
+    const metre = rail.end - crash.stationBack - 1.1;
+    let lo = 1, hi = 4;
+    for (let i = 0; i < 24; i++) { const mid = (lo + hi) / 2; if (q.travel(mid).s < metre) lo = mid; else hi = mid; }
+    if (hi < 3.9) passAt = hi;
+  }
+  return passAt;
+}
 
 export function createMinecartSfx(ctx, bus, rail, crash, enabled, fetcher = fetch) {
   const buffers = new Map();
-  // Ride mix: beds dip briefly under impacts, then everything meets one
-  // limiter ahead of the player's Sound volume. The film keeps its approved
-  // direct path and levels.
+  // Rail beds and scenery share a compressor. Direct transients and the
+  // film bypass it. Both paths still feed the player's Sound control.
   const mix = ctx.createGain(), beds = ctx.createGain(), limiter = ctx.createDynamicsCompressor?.();
   beds.connect(mix);
   if (limiter) {
@@ -48,42 +65,39 @@ export function createMinecartSfx(ctx, bus, rail, crash, enabled, fetcher = fetc
     limiter.connect(trim);
     trim.connect(bus);
   } else mix.connect(bus);
-  let film = false, ducked = false;
-  // Two seconds of fixed-seed noise, shaped live into wind, whoosh and hiss.
-  function breath() {
-    if (buffers.has(NOISE) || !ctx.createBuffer) return;
-    const n = Math.floor(ctx.sampleRate * 2), b = ctx.createBuffer(1, n, ctx.sampleRate), a = b.getChannelData(0);
-    let h = 0x2f6e2b1;
-    for (let i = 0; i < n; i++) {
-      h ^= h << 13; h ^= h >>> 17; h ^= h << 5;
-      a[i] = (h >>> 0) / 2147483648 - 1;
-    }
-    buffers.set(NOISE, b);
-  }
+  // Cart strikes skip that limiter, which held them level with the rail bed.
+  // Their gains are set against the clips' fixed peaks to leave the score room.
+  const DIRECT = { direct: true };
+  // Astra gains undo the individual .84 peak exports, apply the original
+  // 1.42 master and shared trim, then compensate the downstream .45 master.
+  // Hoist and final rail impact also undo .8 encoding trim for EQ headroom.
+  const astra = (name, slot, gain, priority, pan) =>
+    shot('astra_' + name, slot, gain, priority, 1, 0, { direct: true, dip: null, pan });
+  let film = false, ducked = false, lastBlow = null;
   const loops = new Map();
   const shots = new Map();
   // Its own small voice budget: scenery can never take a gameplay cue's slot.
   const wayside = createWayside(ctx, rail, voice);
-  let loading = false, nextAsset = 0, nextLoadAt = 0;
-  let breach = null, run, previous, lastTimber = -Infinity, landVariant = 0, timberVariant = 0;
+  let loading = 0, nextAsset = 0, nextLoadAt = 0;
+  let breach = null, run, previous;
 
   // Only scope (one call per frame) starts work. A late decode can only fill the cache.
   function warm() {
-    if (loading || nextAsset >= preload.length || ctx.currentTime < nextLoadAt) return;
+    if (loading >= 3 || nextAsset >= preload.length || ctx.currentTime < nextLoadAt) return;
     const name = preload[nextAsset++];
-    loading = true;
+    loading++;
     Promise.resolve().then(() => fetcher(assetURL(name))).then(response => {
       if (!response.ok) throw Error('Minecart sample unavailable');
       return response.arrayBuffer();
     }).then(data => ctx.decodeAudioData(data)).then(buffer => {
       if (buffer.duration > 0) buffers.set(name, buffer);
     }).catch(() => {}).finally(() => {
-      loading = false;
-      nextLoadAt = ctx.currentTime + .035;
+      loading--;
+      nextLoadAt = ctx.currentTime + .012;
     });
   }
 
-  function voice(name, gain, rate, offset, loop, ended, { band, q = .8, pan, span, under } = {}) {
+  function voice(name, gain, rate, offset, loop, ended, { pan, under, direct } = {}) {
     const buffer = buffers.get(name);
     if (!buffer || offset >= buffer.duration) return;
     const source = ctx.createBufferSource(), amp = ctx.createGain();
@@ -91,19 +105,14 @@ export function createMinecartSfx(ctx, bus, rail, crash, enabled, fetcher = fetc
     source.loop = loop;
     source.playbackRate.value = rate;
     amp.gain.value = gain;
-    if (loop && span) [source.loopStart, source.loopEnd] = span;
-    const filter = band && ctx.createBiquadFilter ? ctx.createBiquadFilter() : null;
     const side = pan !== undefined && ctx.createStereoPanner ? ctx.createStereoPanner() : null;
-    if (filter) {
-      filter.type = 'bandpass'; filter.frequency.value = band; filter.Q.value = q;
-      source.connect(filter); filter.connect(amp);
-    } else source.connect(amp);
-    const out = loop || under ? beds : film ? bus : mix;
+    source.connect(amp);
+    const out = loop || under ? beds : film || direct ? bus : mix;
     if (side) { side.pan.value = pan; amp.connect(side); side.connect(out); }
     else amp.connect(out);
     function disconnect() {
       source.onended = null;
-      for (const node of [source, filter, amp, side]) node?.disconnect();
+      for (const node of [source, amp, side]) node?.disconnect();
     }
     source.onended = () => { disconnect(); ended(); };
     try {
@@ -113,7 +122,7 @@ export function createMinecartSfx(ctx, bus, rail, crash, enabled, fetcher = fetc
       return;
     }
     return {
-      source, amp, filter, side,
+      source, amp, side,
       stop() {
         disconnect();
         source.stop();
@@ -129,6 +138,11 @@ export function createMinecartSfx(ctx, bus, rail, crash, enabled, fetcher = fetc
     }
   }
   function silence() {
+    lastBlow?.stop();
+    lastBlow = null;
+    quiet();
+  }
+  function quiet() {
     for (const key of loops.keys()) cut(loops, key);
     for (const key of shots.keys()) cut(shots, key);
     wayside.silence();
@@ -140,12 +154,12 @@ export function createMinecartSfx(ctx, bus, rail, crash, enabled, fetcher = fetc
       ducked = false;
     }
   }
+  // The death screen stops the ride on the frame of the last hit. Everything
+  // else ends there, but that one blow rings out. Pause and mute still cut it.
   function stop() {
-    silence();
+    quiet();
     run = previous = null;
     film = false;
-    lastTimber = -Infinity;
-    landVariant = timberVariant = 0;
   }
   function shot(name, slot, gain, priority, rate = 1, offset = 0, shape) {
     if (!enabled() || !buffers.has(name)) return false;
@@ -159,25 +173,18 @@ export function createMinecartSfx(ctx, bus, rail, crash, enabled, fetcher = fetc
     cut(shots, slot);
     const v = voice(name, gain, rate, offset, false, () => shots.delete(slot), shape);
     if (!v) return false;
-    if (!film && priority >= 3 && gain >= .7) {
+    const dip = shape?.dip === undefined ? [.58, .13, .11] : shape.dip;
+    if (dip && !film && priority >= 3 && gain >= .7) {
       const now = ctx.currentTime;
       beds.gain.cancelScheduledValues?.(now);
-      beds.gain.setTargetAtTime(.58, now, .008);
-      beds.gain.setTargetAtTime(1, now + .13, .11);
+      beds.gain.setTargetAtTime(dip[0], now, .008);
+      beds.gain.setTargetAtTime(1, now + dip[1], dip[2]);
       ducked = true;
     }
     v.priority = priority;
+    v.at = ctx.currentTime;
     shots.set(slot, v);
     return true;
-  }
-  // Moving air: one filtered sweep with a soft front and a long tail.
-  function whoosh(slot, from, to, length, gain, priority, pan = 0) {
-    if (!shot(NOISE, slot, 0, priority, 1, (shots.size * .37) % 1, { band: from, q: .9, pan })) return;
-    const v = shots.get(slot), now = ctx.currentTime, g = v.amp.gain;
-    g.setTargetAtTime(gain, now, length * .16);
-    g.setTargetAtTime(0, now + length * .42, length * .2);
-    v.filter?.frequency.setTargetAtTime(to, now, length * .4);
-    v.source.stop(now + length * 1.5);
   }
   function loop(name, gain, rate, fade, sample = name, shape) {
     let v = loops.get(name);
@@ -187,8 +194,6 @@ export function createMinecartSfx(ctx, bus, rail, crash, enabled, fetcher = fetc
     }
     if (!v) return;
     const now = ctx.currentTime;
-    if (v.filter && shape?.band && Math.abs((v.band ?? 0) - shape.band) > 12)
-      v.filter.frequency.setTargetAtTime(v.band = shape.band, now, .07);
     if (v.side && shape?.pan !== undefined && Math.abs((v.pan ?? 9) - shape.pan) > .03)
       v.side.pan.setTargetAtTime(v.pan = shape.pan, now, .04);
     if (v.gain === undefined || Math.abs(gain - v.gain) >= .004 || (gain === 0 && v.gain !== 0)) {
@@ -202,6 +207,41 @@ export function createMinecartSfx(ctx, bus, rail, crash, enabled, fetcher = fetc
     }
   }
 
+  // Crash clips carry their own rumble. A new strike lets go of an older one's
+  // tail instead of stacking on it or clicking it off, so peaks never pile up.
+  function letGo(slot, tau = .02) {
+    const v = shots.get(slot);
+    if (!v) return;
+    const now = ctx.currentTime, out = slot + ' tail';
+    cut(shots, out);
+    shots.delete(slot);
+    shots.set(out, v);
+    v.priority = -1;
+    v.source.onended = () => { if (shots.get(out) === v) shots.delete(out); v.stop(); };
+    v.amp.gain.setTargetAtTime(0, now, tau);
+    v.source.stop(now + tau * 7);
+  }
+  const age = slot => shots.has(slot) ? ctx.currentTime - shots.get(slot).at : Infinity;
+  // Faster carts hit harder. Level only: the contact itself is the simulation's.
+  const force = r => .8 + .2 * clamp((r.speed - 17) / 21);
+
+  // One blow per contact the simulation reports, on every heart.
+  function blow(r, fatal) {
+    const kind = r.hitKind;
+    letGo('impact');
+    letGo('landing', .006);
+    letGo('launch', .006);
+    const hit = shot(kind === 'raider' ? 'smash_hit_raider' : kind === 'beam' ? 'smash_hit_wood' : 'smash_hit_iron', 'impact', .96 * force(r), 5, 1, 0, DIRECT) ||
+      shot(kind === 'raider' ? 'hit_strike' : 'hit_bar', 'impact', 1.45, 5, 1, 0, DIRECT);
+    if (hit && fatal) {
+      const v = shots.get('impact');
+      shots.delete('impact');
+      lastBlow = v;
+      v.source.onended = () => { if (lastBlow === v) lastBlow = null; v.stop(); };
+    }
+    return hit;
+  }
+
   function releaseGroan() {
     const v = shots.get('groan');
     if (!v) return;
@@ -211,60 +251,27 @@ export function createMinecartSfx(ctx, bus, rail, crash, enabled, fetcher = fetc
     v.source.stop(now + .2);
   }
 
-  function trackDistance(before, r, k) {
-    // Test the front and rear axles separately so no deferred joint can play in the air.
-    for (const [offset, slot, gain] of (film ? [[.65, 'front', .095], [-.65, 'rear', .068]] :
-        [[.65, 'front', .3 + .26 * k], [-.65, 'rear', .22 + .2 * k]])) {
-      const index = Math.floor((r.s + offset) / 12);
-      const metre = index * 12;
-      if (index > 0 && crossed(before.s + offset, r.s + offset, metre) &&
-          rail.rails(metre).includes(r.lane)) {
-        const variant = ['a', 'b', 'c'][index % 3];
-        const rate = .976 + (index % 5) * .012 + .08 * k;
-        shot('joint_' + variant, slot, gain, 0, rate);
-      }
-    }
-  }
-
-  function timber(before, r, k) {
-    // The main-line gallery cap sits directly over the track every four metres.
-    // Use the oak stretch, spacing passes at least .16 s apart at ride speed.
-    const metre = Math.floor(r.s / 4) * 4;
-    if (metre < 948 || metre > 1716 || (metre >= 1360 && metre <= 1412) ||
-        !crossed(before.s, r.s, metre) || r.elapsed - lastTimber < .16) return;
-    lastTimber = r.elapsed;
-    shot('timber_pass_' + (timberVariant++ % 2 ? 'b' : 'a'), 'timber', .42 + .2 * k, 1, .9 + .2 * k);
-  }
-
   function running(before, r, signal, canReplaceHurt) {
-    const k = clamp((r.speed - 17) / 30);
-    if (crossed(crash.approach(rail,before.s), crash.approach(rail,r.s), -crash.prelude))
-      shot('raider_leap', 'raider', .25, 3);
-    if (r.brace && !before.brace) shot('jump_yank', 'movement', 1, 3);
-    if (r.air && !before.air) whoosh('sweep', 420, 1500, .62, .62, 2);
+    // The spring sample already has an attack. Trigger when the wheels
+    // actually lift, not on a buffered button or a rejected preload.
+    if (r.air && !before.air) {
+      astra('spring_release', 'launch', .464, 3) || shot('smash_jump', 'launch', .5, 3, 1, 0, DIRECT);
+    }
     if (!r.air && before.air) {
-      const name = landVariant++ % 2 ? 'land_b' : 'land_a';
-      if (!shot('ride_' + name, 'movement', 1.25, 3, .94)) {
-        shot(name, 'movement', 1.25, 3, .94);
-        shot('joint_a', 'slam', .7, 3, .72);
-      }
+      const last = r.s >= rail.breaks.at(-1).resume;
+      const name = last ? 'fight_rail_impact' : before.target ? 'branch_landing' : 'rail_landing';
+      const gain = last ? 1.19 : before.target ? .748 : .782;
+      astra(name, 'landing', gain * (age('impact') < .3 ? .3 : 1), 4) ||
+        shot('smash_land_a', 'landing', .8, 4, 1, 0, DIRECT);
     }
-    if (r.target && !before.target) shot('switch_clunk', 'switch', .8, 3);
-    // Two wheels leave the rail, then drop back on it.
-    const tip = Math.abs(r.tip), was = Math.abs(before.tip), toward = Math.sign(r.tip) * .45;
-    if (crossed(was, tip, .16)) {
-      shot('save_slam', 'lean', .82, 3, 1.22, 0, { pan: toward });
-      whoosh('sweep', 900, 380, .3, .3, 1, -toward);
-    }
-    if (crossed(-was, -tip, -.13) && !r.air) shot('joint_c', 'lean', .85, 3, .66, 0, { pan: -toward });
-    if (r.duck && !before.duck) whoosh('sweep', 700, 260, .26, .34, 2);
-    // Displaced air off every set and beam, from the side it stands on.
-    for (const [marks, level] of [[rail.booms, .5], [rail.beams, .72]]) for (const e of marks) {
-      if (crossed(before.s, r.s, e.at - 1.5) && (!e.path || e.path === 'both' || !r.lane))
-        whoosh('pass', 1500, 240, .34, level * (.55 + .45 * k), 2, e.side ? -e.side * .6 : 0);
-    }
+    if (before.lane && !r.lane) astra('points', 'switch', .356, 3);
+    if (r.duck && !before.duck) astra('low_beam', 'beam', .265, 2);
+    if (crossed(before.s, r.s, rail.end - crash.lead - 18)) astra('rival_cart', 'rival', .377, 2, .28);
     for (const s of rail.buffers) if (crossed(before.s, r.s, s - 1) && !r.lane && r.lift < .83) {
-      if (shot('hit_bar', 'slam', 1.1, 4, .8)) breach = r.elapsed;
+      letGo('landing', .006);
+      letGo('launch', .006);
+      letGo('impact');
+      if (shot('smash_hit_wood', 'slam', .9, 4, 1, 0, DIRECT) || shot('hit_bar', 'slam', 1.3, 4, .8, 0, DIRECT)) breach = r.elapsed;
     }
 
     if (r.held < before.held) releaseGroan();
@@ -276,31 +283,19 @@ export function createMinecartSfx(ctx, bus, rail, crash, enabled, fetcher = fetc
     }
 
     const enemy = r.enemy, same = enemy && enemy === before.enemy;
-    if (enemy && enemy.air > 0 && (!same || !before.enemyAir)) shot('raider_leap', 'raider', .55, 3);
-    if (same && crossed(before.enemyAir, enemy.air, rail.flight) && !enemy.out) {
-      shot('raider_land', 'raider', .85, 3);
+    if (enemy && !same) astra('rival_cart', 'rival', .377, 2, enemy.event.side * .28);
+    if (enemy?.air && (!same || !before.enemyAir)) {
+      astra('boarding_lunge', 'raider', .409, 3, enemy.event.side * .22) || shot('raider_leap', 'raider', .55, 3);
     }
-    if (same && !enemy.out && enemy.held > 0 && !before.enemyHeld) {
-      shot('raider_windup', 'windup', .5, 2, 1, Math.max(0, 1.72 - enemy.event.hold));
-    }
-    const departed = same && enemy.out && !before.enemyOut;
-    if (departed) {
-      cut(shots, 'windup');
-      if (enemy.spun || enemy.evaded) {
-        shot('raider_knockoff', 'raider', enemy.spun ? .8 : .5, 4, enemy.evaded ? .92 : 1);
-      }
+    if (same && enemy.out && !before.enemyOut) {
+      if (enemy.spun) {
+        astra('chassis_punch', 'strike', .873, 4, enemy.event.side * .16);
+        astra('rival_tumble', 'depart', .264, 3, enemy.event.side * .24);
+      } else if (enemy.evaded) shot('raider_knockoff', 'raider', .5, 4, .92);
     }
     // advance() records the contact that won this tick, including when a
     // boarder slips and the cart hits a set at the same metre.
-    if (signal === 'hit' && canReplaceHurt) {
-      if (r.hitKind === 'raider') return shot('hit_strike', 'impact', 1.2, 5);
-      const name = r.hitKind === 'beam' ? 'ride_hit_wood' : 'ride_hit_iron';
-      return shot(name, 'impact', 1.2, 5) || shot('hit_bar', 'impact', 1.2, 5);
-    }
-    if (before.phase === 'run' && !before.air && !r.air && rail.rails(r.s).includes(r.lane)) {
-      trackDistance(before, r, k);
-    }
-    timber(before, r, k);
+    if (signal === 'hit') return blow(r, !canReplaceHurt);
     return false;
   }
 
@@ -319,23 +314,33 @@ export function createMinecartSfx(ctx, bus, rail, crash, enabled, fetcher = fetc
     };
     // [film second, sample, slot, gain, priority, rate, pan]
     return beats = [
-      [pose(.72), 'finale_grab', 'grapple', .34, 3],                 // hands close on his plates
-      [pose(1.16), 'finale_shove_a', 'grapple', .4, 3],              // counter-shove
-      [pose(1.36), 'finale_wrestle', 'wrestle', .4, 2],              // locked, loading up
-      [pose(1.56), 'finale_shove_b', 'grapple', .36, 3, .94],              // return shove
-      [pose(1.63), 'finale_shove_a', 'grapple', .44, 3, 1.09],       // last shove before the throw
-      [pose(1.99), 'finale_grab', 'grapple', .27, 3, .9],             // right hand anchors the hook
-      [crash.release, 'finale_shove_b', 'grapple', .56, 4, 1.18],     // glove on armour
-      [pose(5.72), 'finale_grab', 'grapple', .22, 3, 1.24],          // both hands on the brake
-      [pose(5.85), 'finale_strain_a', 'strain', .4, 3],              // first pull
-      [pose(7.24), 'finale_strain_b', 'strain', .48, 3],             // second pull
-      [pose(8.04), 'finale_strain_c', 'link', .54, 3],               // brace, then the last pull
-      [pose(9.4), 'finale_shove_b', 'grapple', .24, 3, 1.16],        // thrown back into the tub
-      [crash.dropAt + .49, 'finale_lever', 'lever', .3, 2, 1, .35],  // handle reaches the track
-      [crash.launchAt, 'finale_shove_b', 'grapple', .3, 3, .86],     // kicks off the floor
-      [crash.impact + .1, 'finale_cascade', 'cascade', .36, 4],
-      [crash.black, 'finale_dust', 'dust', .4, 3],
-      [pose(15.41), 'finale_rise', 'rise', .3, 2]
+      // One sound per contact. The glove jabs use stage seconds and carry
+      // a short arm movement ahead of the hit, so they start that much early.
+      [1.16 - 0.055, 'finale_blow_a', 'fist', .76, 4],                // left into the faceplate
+      [pose(1.36), 'finale_wrestle', 'wrestle', .8, 3],
+      [1.52 - 0.055, 'finale_blow_b', 'fist', .74, 4],                 // right, skids off the grille
+      [pose(1.56), 'finale_ram', 'counter', .72, 4],                    // hull to hull, back into the boards
+      [2.28 - 0.055 / .9, 'finale_blow_a', 'fist', .62, 4, .9, -.6],  // seen from the platform
+      [2.96, 'finale_ram', 'counter', .44, 3, 1.14],                  // second lunge, gone before the hook
+      [pose(1.99), 'finale_grab', 'grapple', .62, 3, 1.245], // fading as the hook takes over
+      [crash.release, 'finale_hook', 'grapple', 1.06, 4, 1],          // chosen layered armour hit
+      [pose(5.72), 'finale_grab', 'grapple', .64, 3, 1.24],
+      // The pawl engages as the shoes bite. Leave the authored slips
+      // on their own voices so the kick and return can ring through.
+      [pose(5.85), 'finale_strain_a', 'strain', 1, 3],
+      [pose(6.03), 'switch_clunk', 'pawl', .60, 3, 1.18],
+      [pose(7.24), 'finale_strain_b', 'strain', .98, 3],
+      [pose(7.42), 'switch_clunk', 'pawl', .65, 3, 1.04],
+      [pose(8.04), 'finale_strain_c', 'link', .93, 3],
+      [pose(8.97), 'switch_clunk', 'pawl', .69, 3, .96],
+      [crash.dropAt + .49, 'finale_lever', 'lever', .3, 2, 1, .35],
+      [crash.release + .46, 'astra_visor_focus', 'focus', .184, 2],
+      [crash.dropAt - .25, 'astra_wall_approach', 'approach', .295, 3],
+      [crash.dropAt + .4, 'astra_scramble', 'escape', .432, 3],
+      [crash.launchAt - .22, 'astra_spring_release', 'launch', .556, 3],
+      [crash.wake + .88, 'astra_stand_up', 'rise', .261, 2],
+      [crash.wake - .17, 'astra_hoist', 'hoist', .114, 1],
+      [crash.wake + .16, 'astra_pickaxe_echo', 'pick', .05, 1]
     ];
   }
   // Same keys as brakePose() in canyon-crash-direction.js.
@@ -343,100 +348,105 @@ export function createMinecartSfx(ctx, bus, rail, crash, enabled, fetcher = fetc
     if (t >= crash.snap) return 0;
     const u = crash.acting(t), hold = (a, b, c, d) => crash.ease(a, b, u) * (1 - crash.ease(c, d, u));
     const tension = .5 * hold(5.85, 6.32, 6.53, 6.72) + .85 * hold(7.24, 7.71, 7.87, 8.11) + crash.ease(8.9, 9.21, u);
-    const grip = Math.max(tension, .34 * hold(8.04, 8.57, 8.89, 9.19));
-    // The shoe judders with the lever's visible tremor.
-    return grip * (.84 + .16 * Math.sin(u * 53));
+    return Math.max(tension, .34 * hold(8.04, 8.57, 8.89, 9.19));
   }
 
   function cinematic(before, r) {
     const q = r.crash, t = q.t, from = before.t;
     film = true;
     if (q.skip || q.done) { silence(); return; }
-    if (before.phase !== 'crash') for (const key of shots.keys()) if (key !== 'raider') cut(shots, key);
+    if (before.phase !== 'crash') for (const key of shots.keys()) if (key !== 'rival' && key !== 'landing') cut(shots, key);
     if (q.air > 0 && crossed(from, t, q.air)) {
-      shot(landVariant++ % 2 ? 'land_b' : 'land_a', 'movement', .38, 3);
+      astra('fight_rail_impact', 'landing', 1.19, 4) || shot('smash_land_a', 'landing', .92, 4);
     }
-    if (before.phase === 'crash' && t >= q.air && t < crash.impact) {
-      trackDistance(before, r, clamp((r.speed - 17) / 30));
+    if (crossed(from, t, crash.pounce)) shot('raider_leap', 'raider', .38 * fight, 3);
+    if (crossed(from, t, crash.land)) {
+      letGo('raider', .008);
+      shot('finale_board', 'raider', .76 * fight, 4) || shot('raider_land', 'raider', .68, 3);
     }
-    if (crossed(from, t, .68)) shot('raider_land', 'raider', .37, 3);
+    // The stereo sweep already travels across the station.
+    if (crossed(from, t, abreast(q, rail, crash) - .318)) astra('station_flyby', 'flyby', .71, 4);
+    if (crossed(from, t, 3.34)) letGo('counter', .02);
     if (crossed(from, t, crash.release)) {
-      shot('raider_knockoff', 'raider', .33, 4);
-      whoosh('sweep', 520, 1300, .46, .2, 2);
+      shot('raider_knockoff', 'raider', .33 * fight, 4);
     }
     if (crossed(from, t, crash.snap)) {
-      cut(shots, 'link');
-      shot('finale_snap', 'switch', .62, 4) || shot('switch_clunk', 'switch', .26, 3);
+      letGo('link', .006);
+      shot('finale_fracture', 'switch', .98 * brake, 5) || shot('switch_clunk', 'switch', .26, 3);
     }
-    if (crossed(from, t, crash.impact)) {
+    if (crossed(from, t, crash.impact - 1e-9)) {
       silence();
       // The old cue covers for a sample that never arrived. It opens with a
       // pre-impact rattle: skip that, the bumper impact is the sync point.
-      shot('finale_impact', 'impact', .8, 5) ||
+      astra('wall_collapse', 'impact', 1.54, 5) || shot('finale_breach', 'impact', 1, 5) ||
         shot('crash_tumble', 'impact', .55, 5, 1, crashImpactOffset);
     }
     for (const [at, name, slot, gain, priority, rate, pan] of finale())
-      if (crossed(from, t, at)) shot(name, slot, gain, priority, rate, 0, { pan });
-    // The blow is over by the time he wakes. Debris and dust settle on their own.
-    if (crossed(from, t, crash.wake)) cut(shots, 'impact');
+      if (crossed(from, t, at)) {
+        if (name.startsWith('astra_')) {
+          shot(name, slot, gain, priority, 1, 0, DIRECT);
+        } else if (name === 'finale_hook') {
+          shot(name, slot, gain * fight, priority, rate, .024, { pan }) ||
+            shot('finale_shove_b', slot, .56, priority, 1.18);
+        } else {
+          if (slot === 'fist' || slot === 'counter') letGo(slot, .012);
+          shot(name, slot, gain * (at < crash.release ? fight : brake), priority, rate, 0, { pan });
+        }
+      }
   }
 
   function snapshot(r) {
     return {
-      phase: r.phase, s: r.s, air: r.air, brace: r.brace, target: r.target,
-      tip: r.tip || 0, duck: r.duck || 0,
+      phase: r.phase, s: r.s, air: r.air, age: r.age, lane: r.lane, target: r.target,
+      duck: r.duck || 0,
       held: r.held, saveTime: r.saveRock?.time ?? 0,
-      enemy: r.enemy, enemyAir: r.enemy?.air, enemyHeld: r.enemy?.held, enemyOut: r.enemy?.out,
+      enemy: r.enemy, enemyAir: r.enemy?.air, enemyOut: r.enemy?.out,
       t: r.crash?.t ?? 0
     };
   }
   function scope(near, r) {
     if (r !== run) {
       stop();
+      if (r && lastBlow) silence();
       run = r;
       previous = r && snapshot(r);
     }
     if (!enabled()) { silence(); return; }
-    if (near || r) { breath(); warm(); }
+    if (near || r) warm();
     if (!r || (r.phase !== 'run' && r.phase !== 'crash')) return;
-    if (r.crash && (r.crash.t >= crash.impact || r.crash.skip || r.crash.done)) return;
+    if (r.crash && (r.crash.t >= crash.impact - 1e-9 || r.crash.skip || r.crash.done)) return;
     wayside.follow(r);
     const air = r.crash ? r.crash.air > r.crash.t : !!r.air;
-    const k = clamp((r.speed - 17) / 30), aperture = rail.aperture(r.s);
+    const aperture = rail.aperture(r.s);
     const moving = clamp(r.speed / 12);
     const grounded = !air && (r.crash || rail.rails(r.s).includes(r.lane));
-    // The takeover hands the loud ride back to the film's approved bed level.
-    // Divide out what the limiter chain adds below its threshold.
-    const ride = r.crash ? 1 - clamp(r.crash.t / .8) : 1;
-    const level = (loud, approved) => loud * ride + approved * (1 - ride) / (limiter ? 1.47 * TRIM : 1);
-    const rollFade = r.crash ? (grounded ? .017 : .008) : contactFades.roll;
-    loop('roll_loop', grounded ? moving * level(.42 + .78 * k ** .8, .14 + .24 * k ** .8) : 0, .82 + .38 * k, rollFade);
-    loop('tunnel_loop', moving * (1 - aperture) * level(.24 + .33 * k, .13 + .15 * k) * (air ? .7 : 1), .9 + .2 * k, .18);
-    // Wind climbs steeply with speed, opens out in the caverns and rushes
-    // in the moment the wheels stop masking it.
-    const rush = k ** 1.5 * (.12 + .88 * aperture) * (air ? 1.3 : 1);
-    loop('air_loop', moving * level(.045 + .12 * aperture + .65 * rush, aperture * (.075 + .14 * k)), .9 + .3 * k, .18);
-    const tip = r.crash ? 0 : r.tip || 0, edge = Math.sign(tip) * .45;
-    loop('gust', moving * ride * (.012 + .105 * rush), 1, .22, NOISE, { band: 420 + 1500 * k + (air ? 500 : 0), q: .7, pan: -edge * .7 });
-    // Light contact starts in the flange. The brighter scrape comes in as
-    // the outside wheel bears more weight, and falls away as the cart centres.
-    const load = grounded ? ease((Math.abs(tip) - .12) / .3) : 0;
-    const bite = ride * moving * load;
-    const rattle = grounded ? moving * ride * (.1 + .5 * k * k) * (1 - .16 * load) : 0;
-    loop('rattle', rattle, .74 + .5 * k, r.crash ? .02 : contactFades.rattle, 'wobble_chatter_loop');
-    loop('flange', bite * (.34 + .3 * k), .62 + .34 * k + .3 * Math.abs(tip), r.crash ? .025 : contactFades.flange, 'derail_screech', { span: [.22, .82], pan: edge });
-    loop('scrape', bite * (.16 + .2 * k) * (.38 + .62 * load), 1, r.crash ? .02 : contactFades.scrape, NOISE, { band: 2300 + 1500 * k, q: 3, pan: edge });
+    // No restart at the film cut. The wheels thin in flight while cavern
+    // air follows velocity and exposure. Rail contact ends at the bumper.
+    const bed = 1 / (limiter ? 1.47 * TRIM : 1);
+    const speed = r.speed / 38, tip = r.crash ? 0 : r.tip || 0;
+    const load = ease(Math.abs(tip) / rail.tilt);
+    loop('astra_rail_wheels', .329 * Math.sqrt(speed) * (grounded ? 1 : .14) * bed,
+      .68 + .32 * speed, contactFades.roll);
+    loop('astra_cavern_wind', .112 * (.00126 + (.0028 + .0038 * aperture) * speed) / .00786 * bed,
+      .9 + .1 * speed, .14);
+    loop('astra_lean_grind', .206 * load * moving * (grounded ? 1 : .14) * bed,
+      .82 + .28 * speed, contactFades.grind, 'astra_lean_grind', { pan: Math.sign(tip) * .36 });
     const sway = r.phase === 'run' ? clamp((r.held - 1.06) / 1.8) : 0;
     const chatter = grounded ? moving * (.4 + .6 * Math.sqrt(sway)) * ease(sway / .14) : 0;
     loop('wobble_chatter_loop', chatter, .85 + .45 * sway, r.crash ? .018 : contactFades.wobble);
     if (r.crash) {
       // Film clock and pose drive these two, so they rejoin in place after a pause.
-      const t = r.crash.t, load = brakeLoad(t), bed = 1 / (limiter ? 1.47 * TRIM : 1);
+      const t = r.crash.t, load = brakeLoad(t);
       const away = clamp((t - crash.snap) / (crash.impact - crash.snap));
-      loop('finale_squeal', grounded ? .5 * load ** 1.2 * bed : 0, .88 + .2 * load, .018);
-      const spit = t < crash.snap ? .34 * load ** 1.5
+      // Pitch climbs with shoe pressure. Give the leading edge of
+      // each pull a hotter crackle, leaving room for the lever at rest.
+      const rise = Math.max(0, load - brakeLoad(t - .125));
+      const judder = .92 + .08 * Math.sin(crash.acting(t) * 53);
+      const squeal = 1.02 * Math.sqrt(load) * judder;
+      loop('finale_squeal', grounded ? squeal * bed * brake : 0, .72 + .59 * load, contactFades.shoe);
+      const spit = t < crash.snap ? Math.min(1.06, .64 * load + 2.38 * rise)
         : (.16 + .5 * away ** 1.3) * (.82 + .18 * Math.sin(29 * t + 3 * Math.sin(11 * t)));
-      loop('finale_sparks', grounded ? spit * bed : 0, .86 + .4 * Math.max(away, .4 * load), .02);
+      loop('finale_sparks', grounded ? spit * bed * brake : 0, .86 + .4 * Math.max(away, .4 * load), .02);
     }
   }
 
@@ -449,14 +459,15 @@ export function createMinecartSfx(ctx, bus, rail, crash, enabled, fetcher = fetc
     if (!enabled()) { silence(); return false; }
     if (signal === 'retry') {
       silence();
-      lastTimber = -Infinity;
+    } else if (r.phase === 'board' && crossed(before.age, r.age, r.board.contact)) {
+      astra('coupler', 'coupler', .597, 3);
     } else if (r.phase === 'fault' && before.phase !== 'fault') {
       const bufferAge = breach === null ? Infinity : r.elapsed - breach;
       silence();
       shot(r.reason === 'derail' ? 'derail_screech' : 'fall', 'impact', 1.2, 5);
       // Straight through a rail buffer: its boards go with the fall.
       if (r.reason === 'gap' && bufferAge < .4)
-        shot('hit_bar', 'slam', 1.1, 4, .8, .8 * bufferAge);
+        shot('smash_hit_wood', 'slam', .9, 4, 1, bufferAge, DIRECT) || shot('hit_bar', 'slam', 1.3, 4, .8, .8 * bufferAge, DIRECT);
     } else if (r.phase === 'crash') {
       cinematic(before, r);
     } else if (r.phase === 'run') {
