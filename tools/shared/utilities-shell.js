@@ -272,6 +272,9 @@
     }
     const transition = document.startViewTransition(change);
     activeTransition = transition;
+    // Rapid navigation intentionally skips the previous transition. Its
+    // ready promise rejects with AbortError; genuine transition errors still surface.
+    transition.ready.catch(error => { if (error?.name !== 'AbortError') throw error; });
     transition.finished.then(cleanup, cleanup);
   }
 

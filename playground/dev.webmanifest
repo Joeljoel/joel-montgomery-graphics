@@ -1,0 +1,18 @@
+{
+  "id": "/playground/dev.html",
+  "name": "Joelbot Dev",
+  "short_name": "Joelbot Dev",
+  "start_url": "/playground/dev.html",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#071a2b",
+  "theme_color": "#071a2b",
+  "icons": [
+    {
+      "src": "/playground/dev-icon.png?v=tool-hub-1",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

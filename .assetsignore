@@ -3,3 +3,8 @@
 wrangler.jsonc
 scripts/stamp-preview.mjs
 workers/
+scripts/pack-joelbot-models.mjs
+scripts/pack-trailer.mjs
+/_trailer-17/.gitignore
+/joelbot/steam-preview/trailer-17.mp4
+/playground/steam-preview/trailer-17.mp4

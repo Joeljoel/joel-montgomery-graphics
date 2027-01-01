@@ -11,7 +11,9 @@
     "run_worker_first": [
       "/api/admin/*",
       "/tools/admin",
-      "/tools/admin/*"
+      "/tools/admin/*",
+      "/joelbot/steam-preview/trailer-17.mp4",
+      "/playground/steam-preview/trailer-17.mp4"
     ]
   },
   "preview_urls": true,

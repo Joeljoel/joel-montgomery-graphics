@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="color-scheme" content="dark only"><meta name="theme-color" content="#0c2c52"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Joelbot pad check</title>
+<style>
+:root{color-scheme:dark only;--bg:#0c2c52;--fg:#f4f8ff;--dim:#9fc3e6;--on:#ffcf51;--card:#123d6b}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,sans-serif;padding:16px}
+h1{font-size:20px;margin:0 0 6px}p{margin:4px 0;color:var(--dim)}
+.pad{background:var(--card);border-radius:14px;padding:12px 14px;margin:12px 0}
+.pad.chosen{outline:3px solid var(--on)}
+.grid{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.b{min-width:30px;padding:4px 6px;border-radius:8px;background:#0a2442;text-align:center;font:600 12px ui-monospace,monospace}
+.b.on{background:var(--on);color:#10233f}
+code,pre{font:12px ui-monospace,monospace}pre{white-space:pre-wrap;background:#0a2442;padding:10px;border-radius:10px;margin:8px 0}
+</style></head><body>
+<h1>Joelbot pad check</h1>
+<p>Read-only. Press any button on the controller to wake it, then hold ✕, □, ○, △, L2, R2, Options one at a time and move both sticks. Screenshot this page.</p>
+<p id="env"></p>
+<div id="out"><p>No controller reported yet. Press a button.</p></div>
+<script>
+'use strict';
+const env=document.getElementById('env'),out=document.getElementById('out');
+env.textContent='Secure context: '+isSecureContext+' · getGamepads: '+typeof navigator.getGamepads+' · '+navigator.userAgent;
+// The same choice the game makes: the pad it already uses, else the first standard-mapping pad, else the first.
+function frame(){
+  let pads=[];let err='';
+  try{pads=[...(navigator.getGamepads?.()||[])].filter(g=>g&&g.connected!==false)}catch(e){err=e.name+': '+e.message}
+  const chosen=pads.find(g=>g.mapping==='standard')||pads[0];
+  if(err){out.innerHTML='<p>getGamepads threw '+err+'</p>'}
+  else if(pads.length){
+    out.innerHTML=pads.map(g=>{
+      const btn=g.buttons.map((b,i)=>'<span class="b'+(b.pressed||b.value>.3?' on':'')+'">'+i+(b.value&&b.value<1?' '+b.value.toFixed(2):'')+'</span>').join('');
+      const ax=g.axes.map((a,i)=>'<span class="b'+(Math.abs(a)>.3?' on':'')+'">a'+i+' '+a.toFixed(2)+'</span>').join('');
+      return '<div class="pad'+(g===chosen?' chosen':'')+'"><b>#'+g.index+(g===chosen?' (the game uses this one)':'')+'</b><br><code>'+g.id.replace(/</g,'&lt;')+'</code><br>mapping: <b>'+(g.mapping||'(none: non-standard)')+'</b> · '+g.buttons.length+' buttons · '+g.axes.length+' axes · timestamp '+Math.round(g.timestamp)+
+        '<div class="grid">'+btn+'</div><div class="grid">'+ax+'</div></div>';
+    }).join('');
+  }
+  requestAnimationFrame(frame);
+}
+addEventListener('gamepadconnected',e=>{env.textContent+=' · connected #'+e.gamepad.index});
+requestAnimationFrame(frame);
+</script>
+</body></html>
